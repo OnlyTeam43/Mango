@@ -155,25 +155,43 @@ export function PrivacyAndFooter({
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-5 text-xs font-medium text-[var(--text-secondary)]">
+          <div className="flex flex-wrap items-center gap-4 text-xs font-medium text-[var(--text-secondary)]">
             <Link
               href="/workspace"
               className="transition-colors hover:text-[var(--text-primary)]"
             >
               Open Workspace
             </Link>
-            <a
-              href="#showcase"
-              className="transition-colors hover:text-[var(--text-primary)]"
-            >
-              Features
-            </a>
-            <a
-              href="#privacy"
+            <Link
+              href="/privacy"
               className="transition-colors hover:text-[var(--text-primary)]"
             >
               Privacy
-            </a>
+            </Link>
+            <Link
+              href="/terms"
+              className="transition-colors hover:text-[var(--text-primary)]"
+            >
+              Terms
+            </Link>
+            <Link
+              href="/refund"
+              className="transition-colors hover:text-[var(--text-primary)]"
+            >
+              Refunds
+            </Link>
+            <Link
+              href="/shipping"
+              className="transition-colors hover:text-[var(--text-primary)]"
+            >
+              Delivery
+            </Link>
+            <Link
+              href="/contact"
+              className="transition-colors hover:text-[var(--text-primary)]"
+            >
+              Contact
+            </Link>
             <button
               type="button"
               onClick={onOpenSignIn}

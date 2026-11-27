@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import Link from "next/link";
 import { Check, Crown, Lock, ShieldCheck, Sparkles } from "lucide-react";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { PillButton } from "@/components/ui/PillButton";
@@ -235,6 +236,24 @@ export function ProUpgradePaywall({
                 : "Sign In & Subscribe (₹199)"}
             </span>
           </PillButton>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--text-secondary)]">
+          <span>Protected by Razorpay Checkout</span>
+          <div className="flex flex-wrap gap-3">
+            <Link href="/privacy" className="hover:text-[var(--text-primary)] underline">
+              Privacy
+            </Link>
+            <Link href="/terms" className="hover:text-[var(--text-primary)] underline">
+              Terms
+            </Link>
+            <Link href="/refund" className="hover:text-[var(--text-primary)] underline">
+              Refund Policy
+            </Link>
+            <Link href="/contact" className="hover:text-[var(--text-primary)] underline">
+              Contact
+            </Link>
+          </div>
         </div>
       </GlassCard>
     </div>

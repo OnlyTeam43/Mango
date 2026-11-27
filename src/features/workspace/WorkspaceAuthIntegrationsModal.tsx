@@ -465,15 +465,25 @@ export function WorkspaceAuthIntegrationsModal({
                         </p>
                       )}
 
-                      <div className="flex items-center justify-between pt-1">
-                        <span className="text-xs text-[var(--text-secondary)]">
-                          Anonymous Local Mode always works without sign-in.
-                        </span>
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAuthMode("signin");
+                            setEmail("demo@mangopeople.app");
+                            setPassword("MangoTest@2026");
+                            setAuthError(null);
+                          }}
+                          className="text-left text-xs font-medium text-[#FF9F0A] underline-offset-2 hover:underline"
+                        >
+                          Fill Test Account (demo@mangopeople.app)
+                        </button>
                         <PillButton
                           type="submit"
                           variant="mango"
                           size="sm"
                           disabled={authLoading}
+                          className="shrink-0 whitespace-nowrap px-5"
                         >
                           {authLoading
                             ? "Working..."
