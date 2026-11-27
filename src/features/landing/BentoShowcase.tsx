@@ -48,12 +48,12 @@ const STORY_SLIDES = [
   },
   {
     id: "docs",
-    eyebrow: "Coming in Phase 3",
+    eyebrow: "Available Now · Live",
     title: "Notes and handbooks right beside your work.",
     description:
-      "Write meeting briefs, research pages, and launch plans with crisp Apple-grade typography and clean organization.",
+      "Write meeting briefs, research pages, and launch plans with crisp Apple-grade typography, checklists, and nested pages.",
     accent: "#AF52DE",
-    highlights: ["Nested pages", "Autosave drafts", "Linked to spaces"],
+    highlights: ["Nested pages & checklists", "Autosave drafts", "Scoped to Mango Pillars"],
   },
 ] as const;
 
@@ -174,8 +174,12 @@ export function BentoShowcase({ onSelectModule }: BentoShowcaseProps) {
                     </p>
                     <div className="mt-4 flex flex-wrap gap-3 sm:mt-6">
                       {currentSlide.id === "directory" ? (
-                        <PillLink href="/workspace" variant="mango" size="md">
+                        <PillLink href="/workspace?section=directory" variant="mango" size="md">
                           Try Directory Now
+                        </PillLink>
+                      ) : currentSlide.id === "docs" ? (
+                        <PillLink href="/workspace?section=notes" variant="mango" size="md">
+                          Open Notes &amp; Docs
                         </PillLink>
                       ) : (
                         <PillButton
@@ -185,9 +189,7 @@ export function BentoShowcase({ onSelectModule }: BentoShowcaseProps) {
                             handleOpenModule(
                               currentSlide.id === "conversation"
                                 ? "real-time-conversation"
-                                : currentSlide.id === "projects"
-                                ? "projects-tasks"
-                                : "notes-docs"
+                                : "projects-tasks"
                             )
                           }
                         >
@@ -448,7 +450,14 @@ export function BentoShowcase({ onSelectModule }: BentoShowcaseProps) {
                     under your control.
                   </p>
                 </div>
-                <div className="mt-3.5 flex items-center gap-2 sm:mt-5">
+                <div className="mt-3.5 flex flex-wrap items-center gap-2 sm:mt-5">
+                  <PillLink
+                    href="/workspace?section=notes"
+                    variant="mango"
+                    size="sm"
+                  >
+                    Open Docs
+                  </PillLink>
                   <button
                     type="button"
                     onClick={() => handleOpenModule("mango-intelligence")}

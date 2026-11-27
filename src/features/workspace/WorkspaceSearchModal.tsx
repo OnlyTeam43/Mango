@@ -1,18 +1,25 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
-import { Lock, Rocket, Search, Users, X } from "lucide-react";
+import { FileText, Lock, Rocket, Search, Users, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { UPCOMING_MODULES } from "@/config/brand";
-import type { CrmRecord, DirectoryEntry, UpcomingModule } from "@/types/workspace";
+import type {
+  CrmRecord,
+  DirectoryEntry,
+  UpcomingModule,
+  WorkspaceDoc,
+} from "@/types/workspace";
 
 interface WorkspaceSearchModalProps {
   open: boolean;
   onClose: () => void;
   entries: DirectoryEntry[];
   crmRecords: CrmRecord[];
+  docs?: WorkspaceDoc[];
   onSelectEntry: (id: string) => void;
   onSelectCrmRecord: (id: string) => void;
+  onSelectDoc?: (id: string) => void;
   onSelectUpcoming: (mod: UpcomingModule) => void;
 }
 
@@ -20,8 +27,10 @@ function WorkspaceSearchContent({
   onClose,
   entries,
   crmRecords,
+  docs = [],
   onSelectEntry,
   onSelectCrmRecord,
+  onSelectDoc,
   onSelectUpcoming,
 }: Omit<WorkspaceSearchModalProps, "open">) {
   const [query, setQuery] = useState("");
@@ -59,6 +68,18 @@ function WorkspaceSearchContent({
       })
       .slice(0, 5);
   }, [entries, query]);
+
+  const matchingDocs = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return docs.slice(0, 3);
+    return docs
+      .filter((doc) =>
+        `${doc.title} ${doc.content} ${doc.tags.join(" ")}`
+          .toLowerCase()
+          .includes(q)
+      )
+      .slice(0, 4);
+  }, [docs, query]);
 
   const matchingUpcoming = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -181,6 +202,40 @@ function WorkspaceSearchContent({
             </div>
           )}
 
+          {matchingDocs.length > 0 && (
+            <div>
+              <p className="px-2.5 text-[11px] font-semibold tracking-wider text-[var(--text-secondary)] uppercase">
+                Notes &amp; Docs
+              </p>
+              <div className="mt-1.5 space-y-1">
+                {matchingDocs.map((doc) => (
+                  <button
+                    key={doc.id}
+                    type="button"
+                    onClick={() => {
+                      onSelectDoc?.(doc.id);
+                      onClose();
+                    }}
+                    className="flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left transition hover:bg-[var(--border-subtle)]"
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <FileText
+                        className="h-4 w-4 text-[#AF52DE]"
+                        aria-hidden="true"
+                      />
+                      <span className="text-sm font-medium text-[var(--text-primary)]">
+                        {doc.title}
+                      </span>
+                    </span>
+                    <span className="rounded-full bg-[var(--bg-canvas)] px-2 py-0.5 text-[11px] capitalize text-[var(--text-secondary)]">
+                      {doc.folder}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
           {matchingUpcoming.length > 0 && (
             <div>
               <p className="px-2.5 text-[11px] font-semibold tracking-wider text-[var(--text-secondary)] uppercase">
@@ -220,8 +275,10 @@ export function WorkspaceSearchModal({
   onClose,
   entries,
   crmRecords,
+  docs,
   onSelectEntry,
   onSelectCrmRecord,
+  onSelectDoc,
   onSelectUpcoming,
 }: WorkspaceSearchModalProps) {
   return (
@@ -231,8 +288,10 @@ export function WorkspaceSearchModal({
           onClose={onClose}
           entries={entries}
           crmRecords={crmRecords}
+          docs={docs}
           onSelectEntry={onSelectEntry}
           onSelectCrmRecord={onSelectCrmRecord}
+          onSelectDoc={onSelectDoc}
           onSelectUpcoming={onSelectUpcoming}
         />
       )}

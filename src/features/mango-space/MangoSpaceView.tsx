@@ -5,6 +5,7 @@ import {
   Building2,
   Calendar,
   Columns3,
+  ExternalLink,
   LayoutGrid,
   List,
   Pin,
@@ -41,6 +42,8 @@ interface MangoSpaceViewProps {
     note: string
   ) => void;
   onResetStarters: () => void;
+  lockedFolder?: CrmFolder;
+  hideFolderSwitcher?: boolean;
 }
 
 export function MangoSpaceView({
@@ -53,14 +56,20 @@ export function MangoSpaceView({
   onChangeStage,
   onAddInteraction,
   onResetStarters,
+  lockedFolder,
+  hideFolderSwitcher = false,
 }: MangoSpaceViewProps) {
-  const [folderFilter, setFolderFilter] = useState<CrmFolder>("empire");
+  const [folderFilter, setFolderFilter] = useState<CrmFolder>(
+    lockedFolder ?? "empire"
+  );
   const [trackFilter, setTrackFilter] = useState<string>("all");
   const [stageFilter, setStageFilter] = useState<CrmStage | "all">("all");
   const [query, setQuery] = useState("");
   const [viewMode, setViewMode] = useState<ViewMode>("cards");
   const [modalOpen, setModalOpen] = useState(false);
   const [editingRecord, setEditingRecord] = useState<CrmRecord | null>(null);
+
+  const effectiveFolder = lockedFolder ?? folderFilter;
 
   const empireCount = useMemo(
     () => records.filter((r) => r.folder === "empire").length,
@@ -72,21 +81,21 @@ export function MangoSpaceView({
   );
 
   const availableTracks = useMemo(
-    () => getFolderMeta(folderFilter).tracks,
-    [folderFilter]
+    () => getFolderMeta(effectiveFolder).tracks,
+    [effectiveFolder]
   );
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return records.filter((rec) => {
-      if (rec.folder !== folderFilter) return false;
+      if (rec.folder !== effectiveFolder) return false;
       if (trackFilter !== "all" && rec.track !== trackFilter) return false;
       if (stageFilter !== "all" && rec.stage !== stageFilter) return false;
       if (!q) return true;
       const haystack = `${rec.name} ${rec.company} ${rec.role} ${rec.track} ${rec.audienceSegment} ${rec.industry} ${rec.tags.join(" ")}`;
       return haystack.toLowerCase().includes(q);
     });
-  }, [records, folderFilter, trackFilter, stageFilter, query]);
+  }, [records, effectiveFolder, trackFilter, stageFilter, query]);
 
   const selectedRecord = useMemo(
     () => records.find((r) => r.id === selectedId) ?? null,
@@ -135,69 +144,80 @@ export function MangoSpaceView({
       </div>
 
       {/* Dual Folder Bento Switcher */}
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-
-        {CRM_FOLDERS.map((folder) => {
-          const active = folderFilter === folder.id;
-          const count = folder.id === "empire" ? empireCount : cashflowCount;
-          return (
-            <div
-              key={folder.id}
-              onClick={() => {
-                setFolderFilter(folder.id);
-                setTrackFilter("all");
-              }}
-              role="button"
-              tabIndex={0}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  setFolderFilter(folder.id);
-                  setTrackFilter("all");
-                }
-              }}
-              className={`flex cursor-pointer items-center justify-between gap-3 rounded-[20px] border p-4 text-left transition ${
-                active
-                  ? "border-[#FF9F0A] bg-[var(--bg-surface)] shadow-[var(--shadow-bento)]"
-                  : "border-[var(--border-subtle)] bg-[var(--bg-surface)]/70 hover:border-[var(--border-strong)]"
-              }`}
-            >
-              <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <Sparkles
-                    className="h-3.5 w-3.5 shrink-0"
-                    style={{ color: folder.accent }}
-                    aria-hidden="true"
-                  />
-                  <p className="truncate text-sm font-semibold text-[var(--text-primary)]">
-                    {folder.title}
+      {!hideFolderSwitcher && (
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+          {CRM_FOLDERS.map((folder) => {
+            const active = effectiveFolder === folder.id;
+            const count = folder.id === "empire" ? empireCount : cashflowCount;
+            const openPillarWindow = () => {
+              setFolderFilter(folder.id);
+              setTrackFilter("all");
+              window.open(
+                `/workspace/pillar/${folder.id}`,
+                "_blank",
+                "noopener,noreferrer"
+              );
+            };
+            return (
+              <div
+                key={folder.id}
+                onClick={openPillarWindow}
+                role="button"
+                tabIndex={0}
+                title={`Open ${folder.title} in a new window`}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    openPillarWindow();
+                  }
+                }}
+                className={`flex cursor-pointer items-center justify-between gap-3 rounded-[20px] border p-4 text-left transition ${
+                  active
+                    ? "border-[#FF9F0A] bg-[var(--bg-surface)] shadow-[var(--shadow-bento)]"
+                    : "border-[var(--border-subtle)] bg-[var(--bg-surface)]/70 hover:border-[var(--border-strong)]"
+                }`}
+              >
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <Sparkles
+                      className="h-3.5 w-3.5 shrink-0"
+                      style={{ color: folder.accent }}
+                      aria-hidden="true"
+                    />
+                    <p className="truncate text-sm font-semibold text-[var(--text-primary)]">
+                      {folder.title}
+                    </p>
+                    <ExternalLink
+                      className="h-3.5 w-3.5 shrink-0 text-[var(--text-secondary)]"
+                      aria-hidden="true"
+                    />
+                  </div>
+                  <p className="mt-0.5 truncate text-xs text-[var(--text-secondary)]">
+                    {folder.subtitle}
                   </p>
                 </div>
-                <p className="mt-0.5 truncate text-xs text-[var(--text-secondary)]">
-                  {folder.subtitle}
-                </p>
-              </div>
 
-              <div className="flex shrink-0 items-center gap-2">
-                <span className="tabular-nums rounded-full bg-[var(--bg-canvas)] px-2.5 py-1 text-xs font-semibold text-[var(--text-primary)]">
-                  {count}
-                </span>
-                <button
-                  type="button"
-                  aria-label={`Add to ${folder.shortTitle}`}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    openCreateModal(folder.id);
-                  }}
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[var(--bg-canvas)] text-[var(--text-primary)] transition hover:bg-[#FF9F0A] hover:text-white"
-                >
-                  <Plus className="h-4 w-4" aria-hidden="true" />
-                </button>
+                <div className="flex shrink-0 items-center gap-2">
+                  <span className="tabular-nums rounded-full bg-[var(--bg-canvas)] px-2.5 py-1 text-xs font-semibold text-[var(--text-primary)]">
+                    {count}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label={`Add to ${folder.shortTitle}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      openCreateModal(folder.id);
+                    }}
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[var(--bg-canvas)] text-[var(--text-primary)] transition hover:bg-[#FF9F0A] hover:text-white"
+                  >
+                    <Plus className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                </div>
               </div>
-            </div>
-          );
-        })}
-      </div>
+            );
+          })}
+        </div>
+      )}
 
       {/* Search + Track / Stage Filters + View Toggle */}
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
@@ -525,7 +545,7 @@ export function MangoSpaceView({
 
       <CrmRecordModal
         open={modalOpen}
-        defaultFolder={folderFilter}
+        defaultFolder={effectiveFolder}
         editingRecord={editingRecord}
         onClose={() => {
           setModalOpen(false);

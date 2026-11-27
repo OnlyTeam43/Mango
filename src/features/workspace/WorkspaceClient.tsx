@@ -1,12 +1,24 @@
 "use client";
 
 import React, { useEffect, useState, useSyncExternalStore } from "react";
+import { useSearchParams } from "next/navigation";
 import { KeyRound, Menu, Search, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { ComingSoonModal } from "@/components/ui/ComingSoonModal";
 import { PillButton } from "@/components/ui/PillButton";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { BRAND } from "@/config/brand";
+import { CalendarFilesView } from "@/features/calendar-files/CalendarFilesView";
+import {
+  CALENDAR_STORAGE_KEY,
+  FILES_STORAGE_KEY,
+  loadCalendarEvents,
+  loadSharedFiles,
+  saveCalendarEvents,
+  saveSharedFiles,
+  STARTER_CALENDAR_EVENTS,
+  STARTER_SHARED_FILES,
+} from "@/features/calendar-files/seedData";
 import { DirectoryView } from "@/features/directory/DirectoryView";
 import {
   DIRECTORY_STORAGE_KEY,
@@ -25,12 +37,23 @@ import {
   saveCrmRecords,
   STARTER_CRM_RECORDS,
 } from "@/features/mango-space/seedData";
+import { NotesDocsView } from "@/features/notes/NotesDocsView";
+import {
+  DOCS_STORAGE_KEY,
+  loadWorkspaceDocs,
+  saveWorkspaceDocs,
+  STARTER_DOCS,
+} from "@/features/notes/seedData";
+import { generateId } from "@/lib/utils";
 import type {
+  CalendarEvent,
   CrmInteraction,
   CrmRecord,
   CrmStage,
   DirectoryEntry,
+  SharedFileItem,
   UpcomingModule,
+  WorkspaceDoc,
   WorkspaceScratchpadState,
 } from "@/types/workspace";
 import { HomeBentoView } from "./HomeBentoView";
@@ -79,6 +102,42 @@ function getCrmSnapshot(): CrmRecord[] {
   return cachedCrmVal;
 }
 
+let cachedDocsRaw: string | null | undefined;
+let cachedDocsVal: WorkspaceDoc[] = STARTER_DOCS;
+
+function getDocsSnapshot(): WorkspaceDoc[] {
+  const raw = window.localStorage.getItem(DOCS_STORAGE_KEY);
+  if (raw !== cachedDocsRaw) {
+    cachedDocsRaw = raw;
+    cachedDocsVal = loadWorkspaceDocs();
+  }
+  return cachedDocsVal;
+}
+
+let cachedCalRaw: string | null | undefined;
+let cachedCalVal: CalendarEvent[] = STARTER_CALENDAR_EVENTS;
+
+function getCalendarSnapshot(): CalendarEvent[] {
+  const raw = window.localStorage.getItem(CALENDAR_STORAGE_KEY);
+  if (raw !== cachedCalRaw) {
+    cachedCalRaw = raw;
+    cachedCalVal = loadCalendarEvents();
+  }
+  return cachedCalVal;
+}
+
+let cachedFilesRaw: string | null | undefined;
+let cachedFilesVal: SharedFileItem[] = STARTER_SHARED_FILES;
+
+function getFilesSnapshot(): SharedFileItem[] {
+  const raw = window.localStorage.getItem(FILES_STORAGE_KEY);
+  if (raw !== cachedFilesRaw) {
+    cachedFilesRaw = raw;
+    cachedFilesVal = loadSharedFiles();
+  }
+  return cachedFilesVal;
+}
+
 function subscribeStore(callback: () => void): () => void {
   if (typeof window === "undefined") return () => {};
   window.addEventListener("storage", callback);
@@ -89,7 +148,22 @@ function subscribeStore(callback: () => void): () => void {
   };
 }
 
+function parseSectionParam(value: string | null): ActiveWorkspaceSection {
+  if (
+    value === "mango-space" ||
+    value === "directory" ||
+    value === "notes" ||
+    value === "calendar-files"
+  ) {
+    return value;
+  }
+  return "home";
+}
+
 export function WorkspaceClient() {
+  const searchParams = useSearchParams();
+  const initialSection = parseSectionParam(searchParams.get("section"));
+
   const hydrated = useSyncExternalStore(
     emptySubscribe,
     () => true,
@@ -110,11 +184,27 @@ export function WorkspaceClient() {
     getCrmSnapshot,
     () => STARTER_CRM_RECORDS
   );
+  const docs = useSyncExternalStore(
+    subscribeStore,
+    getDocsSnapshot,
+    () => STARTER_DOCS
+  );
+  const calendarEvents = useSyncExternalStore(
+    subscribeStore,
+    getCalendarSnapshot,
+    () => STARTER_CALENDAR_EVENTS
+  );
+  const sharedFiles = useSyncExternalStore(
+    subscribeStore,
+    getFilesSnapshot,
+    () => STARTER_SHARED_FILES
+  );
 
   const [selectedEntryId, setSelectedEntryId] = useState<string | null>(null);
   const [selectedCrmId, setSelectedCrmId] = useState<string | null>(null);
-  const [activeSection, setActiveSection] =
-    useState<ActiveWorkspaceSection>("mango-space");
+  const [manualSection, setManualSection] =
+    useState<ActiveWorkspaceSection | null>(null);
+  const activeSection = manualSection ?? initialSection;
   const [desktopSidebarOpen, setDesktopSidebarOpen] = useState(true);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [upcomingModal, setUpcomingModal] = useState<UpcomingModule | null>(
@@ -149,6 +239,24 @@ export function WorkspaceClient() {
   const updateCrmRecords = (next: CrmRecord[]) => {
     saveCrmRecords(next);
     cachedCrmRaw = undefined;
+    window.dispatchEvent(new Event(STORE_EVENT));
+  };
+
+  const updateDocs = (next: WorkspaceDoc[]) => {
+    saveWorkspaceDocs(next);
+    cachedDocsRaw = undefined;
+    window.dispatchEvent(new Event(STORE_EVENT));
+  };
+
+  const updateCalendarEvents = (next: CalendarEvent[]) => {
+    saveCalendarEvents(next);
+    cachedCalRaw = undefined;
+    window.dispatchEvent(new Event(STORE_EVENT));
+  };
+
+  const updateSharedFiles = (next: SharedFileItem[]) => {
+    saveSharedFiles(next);
+    cachedFilesRaw = undefined;
     window.dispatchEvent(new Event(STORE_EVENT));
   };
 
@@ -220,7 +328,7 @@ export function WorkspaceClient() {
               updatedAt: now,
               interactions: [
                 {
-                  id: `int-${Math.random().toString(36).slice(2, 9)}`,
+                  id: generateId("int"),
                   channel,
                   note,
                   createdAt: now,
@@ -234,17 +342,21 @@ export function WorkspaceClient() {
   };
 
   const sectionLabel =
-    activeSection === "mango-space"
+    activeSection === "home"
+      ? "Home Bento"
+      : activeSection === "mango-space"
       ? "Mango Space · CRM"
       : activeSection === "directory"
       ? "Directory"
-      : "Home Bento";
+      : activeSection === "notes"
+      ? "Notes & Docs"
+      : "Calendar & Files";
 
   return (
     <div className="flex min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)]">
       <WorkspaceSidebar
         activeSection={activeSection}
-        onSelectSection={setActiveSection}
+        onSelectSection={setManualSection}
         onSelectUpcoming={setUpcomingModal}
         onOpenSignIn={() => setSignInOpen(true)}
         desktopOpen={desktopSidebarOpen}
@@ -358,12 +470,22 @@ export function WorkspaceClient() {
                 setSelectedEntryId(null);
               }}
             />
+          ) : activeSection === "notes" ? (
+            <NotesDocsView docs={docs} onChangeDocs={updateDocs} />
+          ) : activeSection === "calendar-files" ? (
+            <CalendarFilesView
+              events={calendarEvents}
+              files={sharedFiles}
+              crmRecords={crmRecords}
+              onChangeEvents={updateCalendarEvents}
+              onChangeFiles={updateSharedFiles}
+            />
           ) : (
             <HomeBentoView
               entries={entries}
               scratchpad={scratchpad}
               onChangeScratchpad={updateScratchpad}
-              onOpenDirectory={() => setActiveSection("directory")}
+              onOpenDirectory={() => setManualSection("directory")}
               onSelectUpcoming={setUpcomingModal}
             />
           )}
@@ -382,14 +504,16 @@ export function WorkspaceClient() {
         onClose={() => setSearchOpen(false)}
         entries={entries}
         crmRecords={crmRecords}
+        docs={docs}
         onSelectEntry={(id) => {
-          setActiveSection("directory");
+          setManualSection("directory");
           setSelectedEntryId(id);
         }}
         onSelectCrmRecord={(id) => {
-          setActiveSection("mango-space");
+          setManualSection("mango-space");
           setSelectedCrmId(id);
         }}
+        onSelectDoc={() => setManualSection("notes")}
         onSelectUpcoming={setUpcomingModal}
       />
 

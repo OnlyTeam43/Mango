@@ -123,42 +123,6 @@ export const UPCOMING_MODULES: readonly UpcomingModule[] = [
     badge: "Roadmap",
   },
   {
-    id: "notes-docs",
-    title: "Notes & Docs",
-    shortTitle: "Docs",
-    tagline: "Long-form thinking with Apple-grade typography and craft.",
-    description:
-      "Rich collaborative documents, meeting briefs, and team handbooks anchored right beside your directory and projects.",
-    highlights: [
-      "Distraction-free writing canvas with clean hierarchy",
-      "Version history and scoped space sharing",
-      "Embed links, tasks, and directory references",
-    ],
-    status: "coming-soon",
-    eta: "Phase 3",
-    icon: "file-text",
-    accentColor: BRAND.colors.accents.tropicalRose,
-    badge: "Roadmap",
-  },
-  {
-    id: "calendar-files",
-    title: "Calendar & Files",
-    shortTitle: "Calendar & Files",
-    tagline: "Shared schedules and a tidy vault for everything you ship.",
-    description:
-      "Coordinate team moments, launches, and hangouts alongside a fast, searchable file vault for decks, assets, and shared media.",
-    highlights: [
-      "Shared team calendar events with timezone clarity",
-      "Protected file attachments scoped per workspace",
-      "Quick preview cards linked directly in Spaces",
-    ],
-    status: "planned",
-    eta: "Phase 4",
-    icon: "calendar-folder",
-    accentColor: BRAND.colors.accents.goldenMango,
-    badge: "Planned",
-  },
-  {
     id: "mango-intelligence",
     title: "Mango Intelligence",
     shortTitle: "Intelligence",

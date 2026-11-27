@@ -76,7 +76,7 @@ export type DirectoryEntry = z.infer<typeof DirectoryEntrySchema>;
 
 export const ScratchpadNoteSchema = z.object({
   id: z.string().min(1),
-  title: z.string().min(1).max(160),
+  title: z.string().max(160).default("Untitled Idea"),
   content: z.string().max(20000).default(""),
   accent: z
     .enum(["mango", "amber", "coral", "rose", "plum", "neutral"])
@@ -118,8 +118,6 @@ export const UpcomingModuleIdSchema = z.enum([
   "real-time-conversation",
   "collaboration",
   "projects-tasks",
-  "notes-docs",
-  "calendar-files",
   "mango-intelligence",
 ]);
 export type UpcomingModuleId = z.infer<typeof UpcomingModuleIdSchema>;
@@ -239,3 +237,82 @@ export const CrmRecordSchema = z.object({
   updatedAt: z.string().datetime(),
 });
 export type CrmRecord = z.infer<typeof CrmRecordSchema>;
+
+export const PillarPlanSchema = z.object({
+  id: z.string().min(1),
+  folder: CrmFolderSchema,
+  title: z.string().min(1).max(160),
+  milestone: z.string().max(500).default(""),
+  targetDate: z.string().max(40).default(""),
+  status: z.enum(["planned", "in-progress", "done"]).default("planned"),
+  createdAt: z.string().datetime(),
+  updatedAt: z.string().datetime(),
+});
+export type PillarPlan = z.infer<typeof PillarPlanSchema>;
+
+export const DocChecklistItemSchema = z.object({
+  id: z.string().min(1),
+  text: z.string().min(1).max(240),
+  done: z.boolean().default(false),
+});
+export type DocChecklistItem = z.infer<typeof DocChecklistItemSchema>;
+
+export const WorkspaceDocSchema = z.object({
+  id: z.string().min(1),
+  parentId: z.string().nullable().default(null),
+  folder: z.enum(["general", "empire", "cashflow"]).default("general"),
+  title: z.string().min(1).max(160),
+  content: z.string().max(40000).default(""),
+  checklist: z.array(DocChecklistItemSchema).default([]),
+  tags: z.array(z.string().max(40)).default([]),
+  pinned: z.boolean().default(false),
+  createdAt: z.string().datetime(),
+  updatedAt: z.string().datetime(),
+});
+export type WorkspaceDoc = z.infer<typeof WorkspaceDocSchema>;
+
+export const CalendarEventCategorySchema = z.enum([
+  "meeting",
+  "deadline",
+  "shoot",
+  "follow-up",
+]);
+export type CalendarEventCategory = z.infer<
+  typeof CalendarEventCategorySchema
+>;
+
+export const CalendarEventSchema = z.object({
+  id: z.string().min(1),
+  title: z.string().min(1).max(160),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  time: z.string().max(20).default("10:00"),
+  category: CalendarEventCategorySchema.default("meeting"),
+  folder: z.enum(["general", "empire", "cashflow"]).default("general"),
+  notes: z.string().max(1000).default(""),
+  completed: z.boolean().default(false),
+  createdAt: z.string().datetime(),
+});
+export type CalendarEvent = z.infer<typeof CalendarEventSchema>;
+
+export const SharedFileCategorySchema = z.enum([
+  "Images",
+  "Docs",
+  "Scripts",
+  "Contracts",
+  "Other",
+]);
+export type SharedFileCategory = z.infer<typeof SharedFileCategorySchema>;
+
+export const SharedFileItemSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1).max(180),
+  category: SharedFileCategorySchema.default("Docs"),
+  mimeType: z.string().max(120).default("text/plain"),
+  sizeLabel: z.string().max(40).default("Local"),
+  dataUrl: z.string().optional(),
+  externalUrl: z.string().optional(),
+  folder: z.enum(["general", "empire", "cashflow"]).default("general"),
+  notes: z.string().max(600).default(""),
+  createdAt: z.string().datetime(),
+});
+export type SharedFileItem = z.infer<typeof SharedFileItemSchema>;

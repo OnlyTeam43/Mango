@@ -4,6 +4,7 @@ import React from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
+  Calendar,
   CalendarClock,
   CheckSquare,
   FileText,
@@ -21,7 +22,12 @@ import { UPCOMING_MODULES } from "@/config/brand";
 import { MangoLogo } from "@/components/ui/MangoLogo";
 import type { UpcomingModule } from "@/types/workspace";
 
-export type ActiveWorkspaceSection = "mango-space" | "directory" | "home";
+export type ActiveWorkspaceSection =
+  | "home"
+  | "mango-space"
+  | "directory"
+  | "notes"
+  | "calendar-files";
 
 interface WorkspaceSidebarProps {
   activeSection: ActiveWorkspaceSection;
@@ -79,12 +85,38 @@ export function WorkspaceSidebar({
           )}
         </div>
 
-        {/* Active Workspace Navigation — Mango Space First */}
+        {/* Active Workspace Navigation — Home Bento Default */}
         <p className="px-2.5 text-[11px] font-semibold tracking-wider text-[var(--text-secondary)] uppercase">
           Workspace
         </p>
 
         <nav aria-label="Workspace navigation" className="mt-2 space-y-1.5">
+          <button
+            type="button"
+            onClick={() => {
+              onSelectSection("home");
+              if (isMobile) onCloseMobile();
+            }}
+            className={`flex min-h-[44px] w-full items-center justify-between rounded-2xl px-3.5 text-sm font-medium transition ${
+              activeSection === "home"
+                ? "bg-gradient-to-r from-[#FF9F0A]/18 via-[#FF6B4A]/14 to-transparent text-[var(--text-primary)] ring-1 ring-[#FF9F0A]/40"
+                : "text-[var(--text-secondary)] hover:bg-[var(--border-subtle)] hover:text-[var(--text-primary)]"
+            }`}
+          >
+            <span className="flex items-center gap-2.5">
+              <LayoutGrid
+                className={`h-4 w-4 ${
+                  activeSection === "home" ? "text-[#FF6B4A]" : ""
+                }`}
+                aria-hidden="true"
+              />
+              <span>Home Bento</span>
+            </span>
+            <span className="rounded-full bg-[#FF6B4A]/15 px-2 py-0.5 text-[10px] font-semibold text-[#FF6B4A]">
+              Home
+            </span>
+          </button>
+
           <button
             type="button"
             onClick={() => {
@@ -140,26 +172,52 @@ export function WorkspaceSidebar({
           <button
             type="button"
             onClick={() => {
-              onSelectSection("home");
+              onSelectSection("notes");
               if (isMobile) onCloseMobile();
             }}
             className={`flex min-h-[44px] w-full items-center justify-between rounded-2xl px-3.5 text-sm font-medium transition ${
-              activeSection === "home"
+              activeSection === "notes"
                 ? "bg-gradient-to-r from-[#FF9F0A]/18 via-[#FF6B4A]/14 to-transparent text-[var(--text-primary)] ring-1 ring-[#FF9F0A]/40"
                 : "text-[var(--text-secondary)] hover:bg-[var(--border-subtle)] hover:text-[var(--text-primary)]"
             }`}
           >
             <span className="flex items-center gap-2.5">
-              <LayoutGrid
+              <FileText
                 className={`h-4 w-4 ${
-                  activeSection === "home" ? "text-[#FF6B4A]" : ""
+                  activeSection === "notes" ? "text-[#AF52DE]" : ""
                 }`}
                 aria-hidden="true"
               />
-              <span>Home Bento</span>
+              <span>Notes &amp; Docs</span>
             </span>
-            <span className="rounded-full bg-[var(--border-subtle)] px-2 py-0.5 text-[10px] font-medium text-[var(--text-secondary)]">
-              Local
+            <span className="rounded-full bg-[#30D158]/15 px-2 py-0.5 text-[10px] font-semibold text-[#248A3D] dark:text-[#30D158]">
+              Live
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              onSelectSection("calendar-files");
+              if (isMobile) onCloseMobile();
+            }}
+            className={`flex min-h-[44px] w-full items-center justify-between rounded-2xl px-3.5 text-sm font-medium transition ${
+              activeSection === "calendar-files"
+                ? "bg-gradient-to-r from-[#FF9F0A]/18 via-[#FF6B4A]/14 to-transparent text-[var(--text-primary)] ring-1 ring-[#FF9F0A]/40"
+                : "text-[var(--text-secondary)] hover:bg-[var(--border-subtle)] hover:text-[var(--text-primary)]"
+            }`}
+          >
+            <span className="flex items-center gap-2.5">
+              <Calendar
+                className={`h-4 w-4 ${
+                  activeSection === "calendar-files" ? "text-[#FF375F]" : ""
+                }`}
+                aria-hidden="true"
+              />
+              <span>Calendar &amp; Files</span>
+            </span>
+            <span className="rounded-full bg-[#30D158]/15 px-2 py-0.5 text-[10px] font-semibold text-[#248A3D] dark:text-[#30D158]">
+              Live
             </span>
           </button>
         </nav>
