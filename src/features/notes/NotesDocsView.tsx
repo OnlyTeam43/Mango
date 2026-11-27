@@ -35,8 +35,6 @@ export function NotesDocsView({
   docs,
   onChangeDocs,
   scopeFolder,
-  title = "Notes & Docs",
-  subtitle = "Nested pages, checklists, and playbooks saved automatically.",
 }: NotesDocsViewProps) {
   const [query, setQuery] = useState("");
   const [folderFilter, setFolderFilter] = useState<
@@ -150,27 +148,7 @@ export function NotesDocsView({
     : 0;
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-        <div>
-          <h1 className="text-3xl font-semibold tracking-[-0.03em] text-[var(--text-primary)] sm:text-4xl">
-            {title}
-          </h1>
-          <p className="mt-1.5 text-base text-[var(--text-secondary)] sm:text-lg">
-            {subtitle}
-          </p>
-        </div>
-
-        <PillButton
-          variant="mango"
-          size="md"
-          onClick={() => createDoc(null)}
-        >
-          <Plus className="h-4 w-4" aria-hidden="true" />
-          <span>New Page</span>
-        </PillButton>
-      </div>
-
+    <div className="space-y-4">
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
         {/* Left Document Tree */}
         <GlassCard
@@ -179,18 +157,28 @@ export function NotesDocsView({
           padding="sm"
           className="space-y-3 lg:col-span-4"
         >
-          <div className="relative">
-            <Search
-              className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[var(--text-secondary)]"
-              aria-hidden="true"
-            />
-            <input
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search docs..."
-              className="h-10 w-full rounded-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)] pr-3 pl-9 text-sm text-[var(--text-primary)]"
-            />
+          <div className="flex items-center gap-2">
+            <div className="relative flex-1">
+              <Search
+                className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[var(--text-secondary)]"
+                aria-hidden="true"
+              />
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search docs..."
+                className="h-10 w-full rounded-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)] pr-3 pl-9 text-sm text-[var(--text-primary)]"
+              />
+            </div>
+            <PillButton
+              variant="mango"
+              size="sm"
+              onClick={() => createDoc(null)}
+            >
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>New</span>
+            </PillButton>
           </div>
 
           {!scopeFolder && (

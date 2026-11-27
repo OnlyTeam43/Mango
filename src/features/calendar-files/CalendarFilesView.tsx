@@ -329,54 +329,43 @@ export function CalendarFilesView({
   };
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-[-0.03em] text-[var(--text-primary)] sm:text-4xl">
-            Calendar &amp; Files
-          </h1>
-          <p className="mt-1.5 text-sm text-[var(--text-secondary)]">
-            Schedule sprints and shoots, track CRM follow-ups, and keep shared decks and contracts in one vault.
-          </p>
+    <div className="space-y-4">
+      {/* Compact Commercial Filter Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="inline-flex rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1">
+          {(
+            [
+              { id: "all", label: "All" },
+              { id: "calendar", label: "Calendar" },
+              { id: "files", label: "Files Vault" },
+            ] as const
+          ).map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              onClick={() => setTab(opt.id)}
+              className={`rounded-full px-3 py-1.5 text-xs font-medium transition ${
+                tab === opt.id
+                  ? "bg-[#1D1D1F] text-[#F5F5F7] dark:bg-[#F5F5F7] dark:text-[#0B0B0F]"
+                  : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              }`}
+            >
+              {opt.label}
+            </button>
+          ))}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1">
-            {(
-              [
-                { id: "all", label: "All" },
-                { id: "calendar", label: "Calendar" },
-                { id: "files", label: "Files Vault" },
-              ] as const
-            ).map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => setTab(opt.id)}
-                className={`rounded-full px-3 py-1.5 text-xs font-medium transition ${
-                  tab === opt.id
-                    ? "bg-[#1D1D1F] text-[#F5F5F7] dark:bg-[#F5F5F7] dark:text-[#0B0B0F]"
-                    : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
-
-          <PillButton
-            variant="mango"
-            size="sm"
-            onClick={() => {
-              setEventDate(selectedDate);
-              setShowEventComposer((prev) => !prev);
-            }}
-          >
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            New Event
-          </PillButton>
-        </div>
+        <PillButton
+          variant="mango"
+          size="sm"
+          onClick={() => {
+            setEventDate(selectedDate);
+            setShowEventComposer((prev) => !prev);
+          }}
+        >
+          <Plus className="h-4 w-4" aria-hidden="true" />
+          New Event
+        </PillButton>
       </div>
 
       {/* Add Event Composer */}

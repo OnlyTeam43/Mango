@@ -1,12 +1,15 @@
 "use client";
 
-import React, { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useSearchParams } from "next/navigation";
-import { Menu, Search } from "lucide-react";
+import { Crown, Lock, Menu, Search, ShieldCheck } from "lucide-react";
 import { ComingSoonModal } from "@/components/ui/ComingSoonModal";
+import { GlassCard } from "@/components/ui/GlassCard";
+import { MangoLogo } from "@/components/ui/MangoLogo";
 import { PillButton } from "@/components/ui/PillButton";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { BRAND } from "@/config/brand";
+import { ProUpgradePaywall } from "@/features/billing/ProUpgradePaywall";
 import { CalendarFilesView } from "@/features/calendar-files/CalendarFilesView";
 import {
   CALENDAR_STORAGE_KEY,
@@ -161,14 +164,14 @@ function subscribeStore(callback: () => void): () => void {
 
 function parseSectionParam(value: string | null): ActiveWorkspaceSection {
   if (
-    value === "mango-space" ||
+    value === "home" ||
     value === "directory" ||
     value === "notes" ||
     value === "calendar-files"
   ) {
     return value;
   }
-  return "home";
+  return "mango-space";
 }
 
 export function WorkspaceClient() {
@@ -224,7 +227,21 @@ export function WorkspaceClient() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [signInOpen, setSignInOpen] = useState(false);
   const [userEmail, setUserEmail] = useState<string | null>(null);
+  const [authResolved, setAuthResolved] = useState(() => !isSupabaseConfigured());
+  const [isPro, setIsPro] = useState(false);
   const [syncStatus, setSyncStatus] = useState<SyncStatus>("local");
+  const autoPushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const refreshBillingStatus = useCallback(async () => {
+    try {
+      const res = await fetch("/api/billing/status");
+      if (!res.ok) return;
+      const data = await res.json();
+      setIsPro(Boolean(data.isPro));
+    } catch {
+      // Ignore transient network errors
+    }
+  }, []);
 
   const pullFromCloud = useCallback(async () => {
     setSyncStatus("syncing");
@@ -302,8 +319,12 @@ export function WorkspaceClient() {
       if (!mounted) return;
       const email = data.user?.email ?? null;
       setUserEmail(email);
+      setAuthResolved(true);
       if (email) {
         void pullFromCloud();
+        void refreshBillingStatus();
+      } else {
+        setIsPro(false);
       }
     });
 
@@ -312,10 +333,13 @@ export function WorkspaceClient() {
     } = supabase.auth.onAuthStateChange((_event, session) => {
       const email = session?.user?.email ?? null;
       setUserEmail(email);
+      setAuthResolved(true);
       if (email) {
         void pullFromCloud();
+        void refreshBillingStatus();
       } else {
         setSyncStatus("local");
+        setIsPro(false);
       }
     });
 
@@ -323,13 +347,33 @@ export function WorkspaceClient() {
       mounted = false;
       subscription.unsubscribe();
     };
-  }, [pullFromCloud]);
+  }, [pullFromCloud, refreshBillingStatus]);
+
+  const scheduleAutoSync = useCallback(() => {
+    if (!userEmail) return;
+    if (autoPushTimerRef.current) clearTimeout(autoPushTimerRef.current);
+    autoPushTimerRef.current = setTimeout(() => {
+      void pushToCloud();
+    }, 1200);
+  }, [pushToCloud, userEmail]);
+
+  const handleDirectGoogleSignIn = async () => {
+    if (!isSupabaseConfigured()) return;
+    const supabase = createSupabaseBrowserClient();
+    await supabase.auth.signInWithOAuth({
+      provider: "google",
+      options: {
+        redirectTo: `${window.location.origin}/auth/callback`,
+      },
+    });
+  };
 
   const handleSignOut = async () => {
     if (!isSupabaseConfigured()) return;
     const supabase = createSupabaseBrowserClient();
     await supabase.auth.signOut();
     setUserEmail(null);
+    setIsPro(false);
     setSyncStatus("local");
   };
 
@@ -348,36 +392,42 @@ export function WorkspaceClient() {
     saveDirectoryEntries(next);
     cachedDirRaw = undefined;
     window.dispatchEvent(new Event(STORE_EVENT));
+    scheduleAutoSync();
   };
 
   const updateScratchpad = (next: WorkspaceScratchpadState) => {
     saveScratchpadState(next);
     cachedScratchRaw = undefined;
     window.dispatchEvent(new Event(STORE_EVENT));
+    scheduleAutoSync();
   };
 
   const updateCrmRecords = (next: CrmRecord[]) => {
     saveCrmRecords(next);
     cachedCrmRaw = undefined;
     window.dispatchEvent(new Event(STORE_EVENT));
+    scheduleAutoSync();
   };
 
   const updateDocs = (next: WorkspaceDoc[]) => {
     saveWorkspaceDocs(next);
     cachedDocsRaw = undefined;
     window.dispatchEvent(new Event(STORE_EVENT));
+    scheduleAutoSync();
   };
 
   const updateCalendarEvents = (next: CalendarEvent[]) => {
     saveCalendarEvents(next);
     cachedCalRaw = undefined;
     window.dispatchEvent(new Event(STORE_EVENT));
+    scheduleAutoSync();
   };
 
   const updateSharedFiles = (next: SharedFileItem[]) => {
     saveSharedFiles(next);
     cachedFilesRaw = undefined;
     window.dispatchEvent(new Event(STORE_EVENT));
+    scheduleAutoSync();
   };
 
   const handleUpsertEntry = (entry: DirectoryEntry) => {
@@ -465,19 +515,26 @@ export function WorkspaceClient() {
     activeSection === "home"
       ? "Home Bento"
       : activeSection === "mango-space"
-      ? "Mango Space · CRM"
+      ? "Mango Space"
       : activeSection === "directory"
       ? "Directory"
       : activeSection === "notes"
       ? "Notes & Docs"
       : "Calendar & Files";
 
+  const requiresPro =
+    activeSection === "home" ||
+    activeSection === "directory" ||
+    activeSection === "calendar-files";
+
   return (
     <div className="flex min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)]">
       <WorkspaceSidebar
         activeSection={activeSection}
         onSelectSection={setManualSection}
-        onSelectUpcoming={setUpcomingModal}
+        isPro={isPro}
+        userEmail={userEmail}
+        onOpenUpgrade={() => setManualSection("directory")}
         onOpenSignIn={() => setSignInOpen(true)}
         desktopOpen={desktopSidebarOpen}
         mobileOpen={mobileDrawerOpen}
@@ -512,15 +569,16 @@ export function WorkspaceClient() {
                   <span className="truncate text-sm font-semibold text-[var(--text-primary)] sm:text-base">
                     {BRAND.name}
                   </span>
-                  <span className="hidden rounded-full bg-[#FF9F0A]/15 px-2.5 py-0.5 text-[11px] font-semibold text-[#FF9F0A] sm:inline-flex">
-                    {userEmail
-                      ? syncStatus === "synced"
-                        ? "Cloud Synced"
-                        : syncStatus === "syncing"
-                        ? "Syncing..."
-                        : "Cloud"
-                      : "Local"}
-                  </span>
+                  {isPro ? (
+                    <span className="hidden items-center gap-1 rounded-full bg-[#FF9F0A]/15 px-2.5 py-0.5 text-[11px] font-semibold text-[#FF9F0A] sm:inline-flex">
+                      <Crown className="h-3 w-3" aria-hidden="true" />
+                      Pro
+                    </span>
+                  ) : userEmail ? (
+                    <span className="hidden rounded-full bg-[#30D158]/15 px-2.5 py-0.5 text-[11px] font-semibold text-[#248A3D] sm:inline-flex dark:text-[#30D158]">
+                      Free
+                    </span>
+                  ) : null}
                 </div>
                 <p className="truncate text-xs text-[var(--text-secondary)] sm:text-sm">
                   {sectionLabel}
@@ -529,17 +587,30 @@ export function WorkspaceClient() {
             </div>
 
             <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setSearchOpen(true)}
-                className="inline-flex h-10 items-center gap-2 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 text-xs font-medium text-[var(--text-secondary)] transition hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
-              >
-                <Search className="h-3.5 w-3.5" aria-hidden="true" />
-                <span className="hidden sm:inline">Search</span>
-                <kbd className="hidden rounded bg-[var(--bg-canvas)] px-1.5 py-0.5 text-[10px] font-semibold md:inline">
-                  ⌘K
-                </kbd>
-              </button>
+              {userEmail && (
+                <button
+                  type="button"
+                  onClick={() => setSearchOpen(true)}
+                  className="inline-flex h-10 items-center gap-2 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 text-xs font-medium text-[var(--text-secondary)] transition hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+                >
+                  <Search className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span className="hidden sm:inline">Search</span>
+                  <kbd className="hidden rounded bg-[var(--bg-canvas)] px-1.5 py-0.5 text-[10px] font-semibold md:inline">
+                    ⌘K
+                  </kbd>
+                </button>
+              )}
+
+              {!isPro && userEmail && (
+                <button
+                  type="button"
+                  onClick={() => setManualSection("directory")}
+                  className="hidden items-center gap-1.5 rounded-full bg-[#FF9F0A]/15 px-3 py-1.5 text-xs font-semibold text-[#FF9F0A] transition hover:bg-[#FF9F0A] hover:text-white sm:inline-flex"
+                >
+                  <Crown className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Upgrade ₹199</span>
+                </button>
+              )}
 
               <div className="hidden sm:block">
                 <ThemeToggle variant="compact" />
@@ -551,7 +622,7 @@ export function WorkspaceClient() {
                 onClick={() => setSignInOpen(true)}
                 className="h-10 px-4"
               >
-                {userEmail ? "Account & MCP" : "Sign In / MCP"}
+                {userEmail ? "Account & MCP" : "Sign In"}
               </PillButton>
             </div>
           </div>
@@ -559,7 +630,7 @@ export function WorkspaceClient() {
 
         {/* Main Workspace Content */}
         <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 sm:py-8">
-          {!hydrated ? (
+          {!hydrated || !authResolved ? (
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {[1, 2, 3, 4].map((i) => (
                 <div
@@ -568,6 +639,56 @@ export function WorkspaceClient() {
                 />
               ))}
             </div>
+          ) : !userEmail ? (
+            <div className="mx-auto max-w-lg py-8">
+              <GlassCard
+                variant="elevated"
+                radius="xl"
+                padding="lg"
+                className="space-y-5 text-center"
+              >
+                <div className="mx-auto flex justify-center">
+                  <MangoLogo size="md" />
+                </div>
+                <div>
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-[#30D158]/15 px-3 py-1 text-[11px] font-semibold text-[#248A3D] dark:text-[#30D158]">
+                    <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                    Free Plan Included After Sign-In
+                  </span>
+                  <h2 className="mt-3 text-2xl font-semibold tracking-tight text-[var(--text-primary)]">
+                    Sign in to access Mango Space &amp; Notes
+                  </h2>
+                  <p className="mt-1.5 text-sm text-[var(--text-secondary)]">
+                    Get free cloud access to Mango Space CRM and Notes &amp; Docs, or upgrade anytime for ₹199/mo to unlock Home Bento, Directory, Calendar &amp; Files.
+                  </p>
+                </div>
+
+                <div className="flex flex-col gap-2.5 sm:flex-row sm:justify-center">
+                  <PillButton
+                    variant="mango"
+                    size="md"
+                    onClick={() => void handleDirectGoogleSignIn()}
+                  >
+                    Continue with Google
+                  </PillButton>
+                  <PillButton
+                    variant="outline"
+                    size="md"
+                    onClick={() => setSignInOpen(true)}
+                  >
+                    <Lock className="h-4 w-4" aria-hidden="true" />
+                    Email / Sign In
+                  </PillButton>
+                </div>
+              </GlassCard>
+            </div>
+          ) : requiresPro && !isPro ? (
+            <ProUpgradePaywall
+              featureName={sectionLabel}
+              userEmail={userEmail}
+              onOpenSignIn={() => setSignInOpen(true)}
+              onUpgraded={refreshBillingStatus}
+            />
           ) : activeSection === "mango-space" ? (
             <MangoSpaceView
               records={crmRecords}
@@ -628,6 +749,7 @@ export function WorkspaceClient() {
       <WorkspaceSearchModal
         open={searchOpen}
         onClose={() => setSearchOpen(false)}
+        isPro={isPro}
         entries={entries}
         crmRecords={crmRecords}
         docs={docs}

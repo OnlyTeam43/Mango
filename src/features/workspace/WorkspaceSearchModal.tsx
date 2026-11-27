@@ -14,6 +14,7 @@ import type {
 interface WorkspaceSearchModalProps {
   open: boolean;
   onClose: () => void;
+  isPro?: boolean;
   entries: DirectoryEntry[];
   crmRecords: CrmRecord[];
   docs?: WorkspaceDoc[];
@@ -25,6 +26,7 @@ interface WorkspaceSearchModalProps {
 
 function WorkspaceSearchContent({
   onClose,
+  isPro = false,
   entries,
   crmRecords,
   docs = [],
@@ -168,7 +170,7 @@ function WorkspaceSearchContent({
             </div>
           )}
 
-          {matchingEntries.length > 0 && (
+          {isPro && matchingEntries.length > 0 && (
             <div>
               <p className="px-2.5 text-[11px] font-semibold tracking-wider text-[var(--text-secondary)] uppercase">
                 Directory
@@ -236,7 +238,7 @@ function WorkspaceSearchContent({
             </div>
           )}
 
-          {matchingUpcoming.length > 0 && (
+          {isPro && matchingUpcoming.length > 0 && (
             <div>
               <p className="px-2.5 text-[11px] font-semibold tracking-wider text-[var(--text-secondary)] uppercase">
                 Coming Soon Modules
@@ -273,6 +275,7 @@ function WorkspaceSearchContent({
 export function WorkspaceSearchModal({
   open,
   onClose,
+  isPro = false,
   entries,
   crmRecords,
   docs,
@@ -286,6 +289,7 @@ export function WorkspaceSearchModal({
       {open && (
         <WorkspaceSearchContent
           onClose={onClose}
+          isPro={isPro}
           entries={entries}
           crmRecords={crmRecords}
           docs={docs}

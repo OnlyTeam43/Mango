@@ -7,7 +7,6 @@ import {
   Circle,
   Pin,
   Plus,
-  Sparkles,
   Trash2,
   Users,
 } from "lucide-react";
@@ -146,19 +145,6 @@ export function HomeBentoView({
 
   return (
     <div className="space-y-6">
-      <div>
-        <span className="hidden items-center gap-1.5 rounded-full bg-[#FF6B4A]/15 px-3 py-1 text-xs font-semibold text-[#FF6B4A] sm:inline-flex">
-          <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-          Personal Bento Scratchpad
-        </span>
-        <h1 className="text-3xl font-semibold tracking-[-0.03em] text-[var(--text-primary)] sm:mt-2.5 sm:text-4xl">
-          Focus &amp; Quick Notes
-        </h1>
-        <p className="mt-1.5 text-base text-[var(--text-secondary)] sm:text-lg">
-          Today&apos;s priorities and ideas, saved automatically.
-        </p>
-      </div>
-
       {/* Bento Grid */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
         {/* Focus Tasks Card */}

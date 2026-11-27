@@ -5,67 +5,74 @@ import Link from "next/link";
 import {
   ArrowLeft,
   Calendar,
-  CalendarClock,
-  CheckSquare,
+  Crown,
   FileText,
   KeyRound,
   LayoutGrid,
   Lock,
-  MessageCircle,
   Rocket,
-  Sparkles,
   Users,
   X,
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { UPCOMING_MODULES } from "@/config/brand";
 import { MangoLogo } from "@/components/ui/MangoLogo";
-import type { UpcomingModule } from "@/types/workspace";
 
 export type ActiveWorkspaceSection =
-  | "home"
   | "mango-space"
-  | "directory"
   | "notes"
+  | "home"
+  | "directory"
   | "calendar-files";
 
 interface WorkspaceSidebarProps {
   activeSection: ActiveWorkspaceSection;
   onSelectSection: (section: ActiveWorkspaceSection) => void;
-  onSelectUpcoming: (mod: UpcomingModule) => void;
+  isPro: boolean;
+  userEmail: string | null;
+  onOpenUpgrade: () => void;
   onOpenSignIn: () => void;
   desktopOpen: boolean;
   mobileOpen: boolean;
   onCloseMobile: () => void;
 }
 
-function renderUpcomingIcon(icon: UpcomingModule["icon"]) {
-  const cls = "h-4 w-4 shrink-0";
-  switch (icon) {
-    case "message-circle":
-      return <MessageCircle className={cls} aria-hidden="true" />;
-    case "users":
-      return <Users className={cls} aria-hidden="true" />;
-    case "check-square":
-      return <CheckSquare className={cls} aria-hidden="true" />;
-    case "file-text":
-      return <FileText className={cls} aria-hidden="true" />;
-    case "calendar-folder":
-      return <CalendarClock className={cls} aria-hidden="true" />;
-    case "sparkles":
-      return <Sparkles className={cls} aria-hidden="true" />;
-  }
-}
-
 export function WorkspaceSidebar({
   activeSection,
   onSelectSection,
-  onSelectUpcoming,
+  isPro,
+  userEmail,
+  onOpenUpgrade,
   onOpenSignIn,
   desktopOpen,
   mobileOpen,
   onCloseMobile,
 }: WorkspaceSidebarProps) {
+  const proPages: {
+    id: ActiveWorkspaceSection;
+    label: string;
+    Icon: React.ElementType;
+    accentClass: string;
+  }[] = [
+    {
+      id: "home",
+      label: "Home Bento",
+      Icon: LayoutGrid,
+      accentClass: "text-[#FF6B4A]",
+    },
+    {
+      id: "directory",
+      label: "Directory",
+      Icon: Users,
+      accentClass: "text-[#FF9F0A]",
+    },
+    {
+      id: "calendar-files",
+      label: "Calendar & Files",
+      Icon: Calendar,
+      accentClass: "text-[#FF375F]",
+    },
+  ];
+
   const sidebarContent = (isMobile: boolean) => (
     <div className="flex h-full flex-col justify-between p-4">
       <div>
@@ -85,33 +92,12 @@ export function WorkspaceSidebar({
           )}
         </div>
 
-        {/* Active Workspace Navigation — Home Bento Default */}
+        {/* Unlocked Free Tier Navigation */}
         <p className="px-2.5 text-[11px] font-semibold tracking-wider text-[var(--text-secondary)] uppercase">
           Workspace
         </p>
 
         <nav aria-label="Workspace navigation" className="mt-2 space-y-1.5">
-          <button
-            type="button"
-            onClick={() => {
-              onSelectSection("home");
-              if (isMobile) onCloseMobile();
-            }}
-            className={`flex min-h-[44px] w-full items-center gap-2.5 rounded-2xl px-3.5 text-sm font-medium transition ${
-              activeSection === "home"
-                ? "bg-gradient-to-r from-[#FF9F0A]/18 via-[#FF6B4A]/14 to-transparent text-[var(--text-primary)] ring-1 ring-[#FF9F0A]/40"
-                : "text-[var(--text-secondary)] hover:bg-[var(--border-subtle)] hover:text-[var(--text-primary)]"
-            }`}
-          >
-            <LayoutGrid
-              className={`h-4 w-4 ${
-                activeSection === "home" ? "text-[#FF6B4A]" : ""
-              }`}
-              aria-hidden="true"
-            />
-            <span>Home Bento</span>
-          </button>
-
           <button
             type="button"
             onClick={() => {
@@ -136,27 +122,6 @@ export function WorkspaceSidebar({
           <button
             type="button"
             onClick={() => {
-              onSelectSection("directory");
-              if (isMobile) onCloseMobile();
-            }}
-            className={`flex min-h-[44px] w-full items-center gap-2.5 rounded-2xl px-3.5 text-sm font-medium transition ${
-              activeSection === "directory"
-                ? "bg-gradient-to-r from-[#FF9F0A]/18 via-[#FF6B4A]/14 to-transparent text-[var(--text-primary)] ring-1 ring-[#FF9F0A]/40"
-                : "text-[var(--text-secondary)] hover:bg-[var(--border-subtle)] hover:text-[var(--text-primary)]"
-            }`}
-          >
-            <Users
-              className={`h-4 w-4 ${
-                activeSection === "directory" ? "text-[#FF9F0A]" : ""
-              }`}
-              aria-hidden="true"
-            />
-            <span>Directory</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
               onSelectSection("notes");
               if (isMobile) onCloseMobile();
             }}
@@ -175,68 +140,63 @@ export function WorkspaceSidebar({
             <span>Notes &amp; Docs</span>
           </button>
 
-          <button
-            type="button"
-            onClick={() => {
-              onSelectSection("calendar-files");
-              if (isMobile) onCloseMobile();
-            }}
-            className={`flex min-h-[44px] w-full items-center gap-2.5 rounded-2xl px-3.5 text-sm font-medium transition ${
-              activeSection === "calendar-files"
-                ? "bg-gradient-to-r from-[#FF9F0A]/18 via-[#FF6B4A]/14 to-transparent text-[var(--text-primary)] ring-1 ring-[#FF9F0A]/40"
-                : "text-[var(--text-secondary)] hover:bg-[var(--border-subtle)] hover:text-[var(--text-primary)]"
-            }`}
-          >
-            <Calendar
-              className={`h-4 w-4 ${
-                activeSection === "calendar-files" ? "text-[#FF375F]" : ""
-              }`}
-              aria-hidden="true"
-            />
-            <span>Calendar &amp; Files</span>
-          </button>
-        </nav>
-
-        {/* Upcoming Non-Navigable Modules (Trigger Coming Soon Modal) */}
-        <div className="mt-6 border-t border-[var(--border-subtle)] pt-4">
-          <div className="flex items-center justify-between px-2.5">
-            <p className="text-[11px] font-semibold tracking-wider text-[var(--text-secondary)] uppercase">
-              All Features
-            </p>
-            <span className="text-[10px] font-medium text-[var(--text-secondary)]">
-              Coming Soon
-            </span>
-          </div>
-
-          <div className="mt-2 space-y-1">
-            {UPCOMING_MODULES.map((mod) => (
+          {/* Pro Pages: visible directly when subscribed; hidden/locked behind ₹199 Pro upgrade when free */}
+          {isPro &&
+            proPages.map(({ id, label, Icon, accentClass }) => (
               <button
-                key={mod.id}
+                key={id}
                 type="button"
-                aria-label={`${mod.title} — Coming soon`}
                 onClick={() => {
-                  onSelectUpcoming(mod);
+                  onSelectSection(id);
                   if (isMobile) onCloseMobile();
                 }}
-                className="group flex min-h-[42px] w-full items-center justify-between gap-2 rounded-2xl px-3 text-left text-[13px] text-[var(--text-secondary)]/85 opacity-80 transition hover:bg-[var(--border-subtle)] hover:opacity-100"
+                className={`flex min-h-[44px] w-full items-center gap-2.5 rounded-2xl px-3.5 text-sm font-medium transition ${
+                  activeSection === id
+                    ? "bg-gradient-to-r from-[#FF9F0A]/18 via-[#FF6B4A]/14 to-transparent text-[var(--text-primary)] ring-1 ring-[#FF9F0A]/40"
+                    : "text-[var(--text-secondary)] hover:bg-[var(--border-subtle)] hover:text-[var(--text-primary)]"
+                }`}
               >
-                <span className="flex min-w-0 items-center gap-2.5">
-                  <span style={{ color: mod.accentColor }}>
-                    {renderUpcomingIcon(mod.icon)}
-                  </span>
-                  <span className="truncate">{mod.title}</span>
-                </span>
-                <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 py-0.5 text-[10px] font-medium text-[var(--text-secondary)]">
-                  <Lock className="h-2.5 w-2.5" aria-hidden="true" />
-                  Soon
-                </span>
+                <Icon
+                  className={`h-4 w-4 ${
+                    activeSection === id ? accentClass : ""
+                  }`}
+                  aria-hidden="true"
+                />
+                <span>{label}</span>
               </button>
             ))}
+        </nav>
+
+        {/* Locked Pro Upgrade Card (₹199/mo Razorpay) */}
+        {!isPro && (
+          <div className="mt-6 border-t border-[var(--border-subtle)] pt-4">
+            <button
+              type="button"
+              onClick={() => {
+                onOpenUpgrade();
+                if (isMobile) onCloseMobile();
+              }}
+              className="w-full rounded-2xl border border-[#FF9F0A]/35 bg-gradient-to-br from-[#FF9F0A]/12 via-[#FF6B4A]/8 to-transparent p-3.5 text-left transition hover:border-[#FF9F0A]"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#FF9F0A]">
+                  <Crown className="h-3.5 w-3.5" aria-hidden="true" />
+                  Mango Pro
+                </span>
+                <span className="inline-flex items-center gap-1 rounded-full bg-[#FF9F0A]/20 px-2 py-0.5 text-[10px] font-bold text-[#FF9F0A]">
+                  <Lock className="h-2.5 w-2.5" aria-hidden="true" />
+                  ₹199/mo
+                </span>
+              </div>
+              <p className="mt-1.5 text-[11px] leading-relaxed text-[var(--text-secondary)]">
+                Unlock Home Bento, Directory, Calendar &amp; Shared Files Vault via Razorpay.
+              </p>
+            </button>
           </div>
-        </div>
+        )}
       </div>
 
-      {/* Bottom local workspace card */}
+      {/* Bottom Account Card */}
       <div className="mt-6 space-y-2 border-t border-[var(--border-subtle)] pt-4">
         <button
           type="button"
@@ -251,10 +211,14 @@ export function WorkspaceSidebar({
           </span>
           <div className="min-w-0">
             <p className="truncate text-xs font-semibold text-[var(--text-primary)]">
-              Sign In &amp; Invite
+              {userEmail ?? "Sign In & MCP"}
             </p>
             <p className="truncate text-[11px] text-[var(--text-secondary)]">
-              Sync across devices (Phase 2)
+              {userEmail
+                ? isPro
+                  ? "Pro Active · Cloud Sync"
+                  : "Free Plan · Cloud Sync"
+                : "Sign in for Mango Space & Notes"}
             </p>
           </div>
         </button>
@@ -272,22 +236,20 @@ export function WorkspaceSidebar({
 
   return (
     <>
-      {/* Desktop collapsible frosted rail */}
       <AnimatePresence initial={false}>
         {desktopOpen && (
           <motion.aside
             initial={{ width: 0, opacity: 0 }}
-            animate={{ width: 304, opacity: 1 }}
+            animate={{ width: 280, opacity: 1 }}
             exit={{ width: 0, opacity: 0 }}
             transition={{ type: "spring", stiffness: 360, damping: 32 }}
             className="hidden shrink-0 overflow-hidden border-r border-[var(--border-subtle)] bg-[var(--bg-glass)] backdrop-blur-2xl lg:block"
           >
-            <div className="h-full w-[304px]">{sidebarContent(false)}</div>
+            <div className="h-full w-[280px]">{sidebarContent(false)}</div>
           </motion.aside>
         )}
       </AnimatePresence>
 
-      {/* Mobile slide-over hamburger drawer */}
       <AnimatePresence>
         {mobileOpen && (
           <div className="fixed inset-0 z-50 flex lg:hidden">
@@ -303,7 +265,7 @@ export function WorkspaceSidebar({
               animate={{ x: 0 }}
               exit={{ x: "-100%" }}
               transition={{ type: "spring", stiffness: 360, damping: 32 }}
-              className="relative z-10 h-full w-[84vw] max-w-[300px] overflow-y-auto border-r border-[var(--border-glass)] bg-[var(--bg-surface)] shadow-[var(--shadow-glass)]"
+              className="relative z-10 h-full w-[84vw] max-w-[290px] overflow-y-auto border-r border-[var(--border-glass)] bg-[var(--bg-surface)] shadow-[var(--shadow-glass)]"
             >
               {sidebarContent(true)}
             </motion.aside>

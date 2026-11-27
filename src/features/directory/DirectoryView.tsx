@@ -9,7 +9,6 @@ import {
   RotateCcw,
   Search,
   Star,
-  Users,
 } from "lucide-react";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { PillButton } from "@/components/ui/PillButton";
@@ -82,43 +81,28 @@ export function DirectoryView({
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-        <div>
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FF9F0A]/15 px-3 py-1 text-xs font-semibold text-[#FF9F0A]">
-            <Users className="h-3.5 w-3.5" aria-hidden="true" />
-            Live Directory
-          </span>
-          <h1 className="mt-2.5 text-3xl font-semibold tracking-[-0.03em] text-[var(--text-primary)] sm:text-4xl">
-            People, Spaces &amp; Links
-          </h1>
-          <p className="mt-1.5 text-base text-[var(--text-secondary)] sm:text-lg">
-            Your circle, active rooms, and shared links in one place.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <PillButton
-            variant="ghost"
-            size="sm"
-            onClick={onResetStarters}
-            title="Restore sample Directory entries"
-          >
-            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Reset Demo</span>
-          </PillButton>
-          <PillButton
-            variant="mango"
-            size="md"
-            onClick={() => {
-              setEditingEntry(null);
-              setModalOpen(true);
-            }}
-          >
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            <span>Add Entry</span>
-          </PillButton>
-        </div>
+      {/* Commercial Action Bar */}
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <PillButton
+          variant="ghost"
+          size="sm"
+          onClick={onResetStarters}
+          title="Restore sample Directory entries"
+        >
+          <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>Reset</span>
+        </PillButton>
+        <PillButton
+          variant="mango"
+          size="sm"
+          onClick={() => {
+            setEditingEntry(null);
+            setModalOpen(true);
+          }}
+        >
+          <Plus className="h-4 w-4" aria-hidden="true" />
+          <span>Add Entry</span>
+        </PillButton>
       </div>
 
       {/* Search & Filter Pills */}

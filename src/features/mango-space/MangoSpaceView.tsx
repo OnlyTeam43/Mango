@@ -109,38 +109,27 @@ export function MangoSpaceView({
   };
 
   return (
-    <div className="space-y-6">
-      {/* Header with prominent + Create button */}
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-        <div>
-          <h1 className="text-3xl font-semibold tracking-[-0.03em] text-[var(--text-primary)] sm:text-4xl">
-            Empire &amp; Cashflow CRM
-          </h1>
-          <p className="mt-1.5 text-base text-[var(--text-secondary)] sm:text-lg">
-            Target audiences, key people, and deals across both goals.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <PillButton
-            variant="ghost"
-            size="sm"
-            onClick={onResetStarters}
-            title="Restore sample CRM records"
-          >
-            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Reset</span>
-          </PillButton>
-          <PillButton
-            variant="mango"
-            size="md"
-            onClick={() => openCreateModal()}
-            aria-label="Create new CRM record"
-          >
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            <span>New Record</span>
-          </PillButton>
-        </div>
+    <div className="space-y-4">
+      {/* Commercial compact toolbar */}
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <PillButton
+          variant="ghost"
+          size="sm"
+          onClick={onResetStarters}
+          title="Restore sample CRM records"
+        >
+          <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>Reset</span>
+        </PillButton>
+        <PillButton
+          variant="mango"
+          size="sm"
+          onClick={() => openCreateModal()}
+          aria-label="Create new CRM record"
+        >
+          <Plus className="h-4 w-4" aria-hidden="true" />
+          <span>New Record</span>
+        </PillButton>
       </div>
 
       {/* Dual Folder Bento Switcher */}
