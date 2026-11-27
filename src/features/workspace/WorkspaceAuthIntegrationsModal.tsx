@@ -127,7 +127,7 @@ export function WorkspaceAuthIntegrationsModal({
       const { error } = await supabase.auth.signInWithOAuth({
         provider: "google",
         options: {
-          redirectTo: `${origin}/auth/callback?next=/workspace`,
+          redirectTo: `${origin}/auth/callback`,
         },
       });
       if (error) throw error;
@@ -157,7 +157,7 @@ export function WorkspaceAuthIntegrationsModal({
         const { error } = await supabase.auth.signInWithOtp({
           email: email.trim(),
           options: {
-            emailRedirectTo: `${origin}/auth/callback?next=/workspace`,
+            emailRedirectTo: `${origin}/auth/callback`,
           },
         });
         if (error) throw error;
@@ -167,7 +167,7 @@ export function WorkspaceAuthIntegrationsModal({
           email: email.trim(),
           password,
           options: {
-            emailRedirectTo: `${origin}/auth/callback?next=/workspace`,
+            emailRedirectTo: `${origin}/auth/callback`,
           },
         });
         if (error) throw error;

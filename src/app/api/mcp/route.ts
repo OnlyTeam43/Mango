@@ -4,6 +4,7 @@ import {
   executeMangoTool,
   MANGO_MCP_TOOLS,
 } from "@/lib/mcp/mangoMcpService";
+import { getPublicOrigin } from "@/lib/mcp/oauthCrypto";
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -31,6 +32,7 @@ export async function GET() {
 export async function POST(request: Request) {
   const ctx = await authenticateMcpBearer(request);
   if (!ctx) {
+    const origin = getPublicOrigin(request);
     return NextResponse.json(
       {
         jsonrpc: "2.0",
@@ -38,14 +40,14 @@ export async function POST(request: Request) {
         error: {
           code: -32001,
           message:
-            "Unauthorized. Provide Authorization: Bearer mango_mcp_<token> from Mango Workspace -> Account & MCP.",
+            "Unauthorized. Provide Authorization: Bearer mango_mcp_<token> or connect via OAuth.",
         },
       },
       {
         status: 401,
         headers: {
           ...CORS_HEADERS,
-          "WWW-Authenticate": 'Bearer realm="Mango People MCP"',
+          "WWW-Authenticate": `Bearer realm="Mango People MCP", resource_metadata="${origin}/.well-known/oauth-protected-resource"`,
         },
       }
     );

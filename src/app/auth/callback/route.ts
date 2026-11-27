@@ -1,3 +1,4 @@
+import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import {
   createSupabaseAdminClient,
@@ -17,14 +18,23 @@ export async function GET(request: Request) {
       ? `https://${forwardedHost}`
       : origin;
   const code = searchParams.get("code");
-  const rawNext = searchParams.get("next") ?? "/workspace";
+  const cookieStore = await cookies();
+  const cookieNext = cookieStore.get("mango_oauth_return")?.value;
+  const rawNext =
+    searchParams.get("next") ??
+    (cookieNext ? decodeURIComponent(cookieNext) : "/workspace");
   const nextPath =
     rawNext.startsWith("/") && !rawNext.startsWith("//")
       ? rawNext
       : "/workspace";
 
+  const redirectResp = NextResponse.redirect(new URL(nextPath, baseOrigin));
+  if (cookieNext) {
+    redirectResp.cookies.delete("mango_oauth_return");
+  }
+
   if (!code || !isSupabaseServerConfigured()) {
-    return NextResponse.redirect(new URL(nextPath, baseOrigin));
+    return redirectResp;
   }
 
   try {
@@ -38,5 +48,5 @@ export async function GET(request: Request) {
     // Fall through to workspace redirect
   }
 
-  return NextResponse.redirect(new URL(nextPath, baseOrigin));
+  return redirectResp;
 }
