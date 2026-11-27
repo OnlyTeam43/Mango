@@ -6,16 +6,11 @@ import {
   Calendar,
   Columns3,
   ExternalLink,
-  LayoutGrid,
   List,
-  Pin,
   Plus,
   RotateCcw,
   Search,
-  Sparkles,
 } from "lucide-react";
-import { GlassCard } from "@/components/ui/GlassCard";
-import { PillButton } from "@/components/ui/PillButton";
 import type {
   CrmFolder,
   CrmInteraction,
@@ -26,7 +21,7 @@ import { CRM_FOLDERS, CRM_STAGES, getFolderMeta, getStageMeta } from "./constant
 import { CrmInspectorPanel } from "./CrmInspectorPanel";
 import { CrmRecordModal } from "./CrmRecordModal";
 
-type ViewMode = "cards" | "list" | "pipeline";
+type ViewMode = "list" | "pipeline";
 
 interface MangoSpaceViewProps {
   records: CrmRecord[];
@@ -65,7 +60,7 @@ export function MangoSpaceView({
   const [trackFilter, setTrackFilter] = useState<string>("all");
   const [stageFilter, setStageFilter] = useState<CrmStage | "all">("all");
   const [query, setQuery] = useState("");
-  const [viewMode, setViewMode] = useState<ViewMode>("cards");
+  const [viewMode, setViewMode] = useState<ViewMode>("list");
   const [modalOpen, setModalOpen] = useState(false);
   const [editingRecord, setEditingRecord] = useState<CrmRecord | null>(null);
 
@@ -110,342 +105,239 @@ export function MangoSpaceView({
 
   return (
     <div className="space-y-4">
-      {/* Commercial compact toolbar */}
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        <PillButton
-          variant="ghost"
-          size="sm"
-          onClick={onResetStarters}
-          title="Restore sample CRM records"
-        >
-          <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>Reset</span>
-        </PillButton>
-        <PillButton
-          variant="mango"
-          size="sm"
-          onClick={() => openCreateModal()}
-          aria-label="Create new CRM record"
-        >
-          <Plus className="h-4 w-4" aria-hidden="true" />
-          <span>New Record</span>
-        </PillButton>
-      </div>
-
-      {/* Dual Folder Bento Switcher */}
-      {!hideFolderSwitcher && (
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-          {CRM_FOLDERS.map((folder) => {
-            const active = effectiveFolder === folder.id;
-            const count = folder.id === "empire" ? empireCount : cashflowCount;
-            const openPillarWindow = () => {
-              setFolderFilter(folder.id);
-              setTrackFilter("all");
-              window.open(
-                `/workspace/pillar/${folder.id}`,
-                "_blank",
-                "noopener,noreferrer"
-              );
-            };
-            return (
-              <div
-                key={folder.id}
-                onClick={openPillarWindow}
-                role="button"
-                tabIndex={0}
-                title={`Open ${folder.title} in a new window`}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    openPillarWindow();
-                  }
-                }}
-                className={`flex cursor-pointer items-center justify-between gap-3 rounded-[20px] border p-4 text-left transition ${
-                  active
-                    ? "border-[#FF9F0A] bg-[var(--bg-surface)] shadow-[var(--shadow-bento)]"
-                    : "border-[var(--border-subtle)] bg-[var(--bg-surface)]/70 hover:border-[var(--border-strong)]"
-                }`}
-              >
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <Sparkles
-                      className="h-3.5 w-3.5 shrink-0"
-                      style={{ color: folder.accent }}
-                      aria-hidden="true"
-                    />
-                    <p className="truncate text-sm font-semibold text-[var(--text-primary)]">
-                      {folder.title}
-                    </p>
-                    <ExternalLink
-                      className="h-3.5 w-3.5 shrink-0 text-[var(--text-secondary)]"
-                      aria-hidden="true"
-                    />
-                  </div>
-                  <p className="mt-0.5 truncate text-xs text-[var(--text-secondary)]">
-                    {folder.subtitle}
-                  </p>
-                </div>
-
-                <div className="flex shrink-0 items-center gap-2">
-                  <span className="tabular-nums rounded-full bg-[var(--bg-canvas)] px-2.5 py-1 text-xs font-semibold text-[var(--text-primary)]">
-                    {count}
-                  </span>
+      {/* Clean Commercial Header Bar + Filters */}
+      <div className="space-y-3 border-b border-[var(--border-subtle)] pb-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          {!hideFolderSwitcher ? (
+            <div className="flex flex-wrap items-center gap-4 border-b border-transparent">
+              {CRM_FOLDERS.map((folder) => {
+                const active = effectiveFolder === folder.id;
+                const count = folder.id === "empire" ? empireCount : cashflowCount;
+                return (
                   <button
+                    key={folder.id}
                     type="button"
-                    aria-label={`Add to ${folder.shortTitle}`}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      openCreateModal(folder.id);
+                    title={`Open ${folder.title} in a new window`}
+                    onClick={() => {
+                      setFolderFilter(folder.id);
+                      setTrackFilter("all");
+                      window.open(
+                        `/workspace/pillar/${folder.id}`,
+                        "_blank",
+                        "noopener,noreferrer"
+                      );
                     }}
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[var(--bg-canvas)] text-[var(--text-primary)] transition hover:bg-[#FF9F0A] hover:text-white"
+                    className={`inline-flex items-center gap-1.5 border-b-2 py-1.5 text-xs font-semibold whitespace-nowrap transition sm:text-sm ${
+                      active
+                        ? "border-[#FF9F0A] text-[var(--text-primary)]"
+                        : "border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                    }`}
                   >
-                    <Plus className="h-4 w-4" aria-hidden="true" />
+                    <span>{folder.title}</span>
+                    <span className="tabular-nums text-[11px] opacity-65">
+                      ({count})
+                    </span>
+                    <ExternalLink className="h-3 w-3 shrink-0 opacity-60" aria-hidden="true" />
                   </button>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
+                );
+              })}
+            </div>
+          ) : (
+            <div />
+          )}
 
-      {/* Search + Track / Stage Filters + View Toggle */}
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex flex-1 flex-wrap items-center gap-2.5">
-          <div className="relative min-w-[220px] flex-1 sm:max-w-xs">
-            <Search
-              className="pointer-events-none absolute top-1/2 left-4 h-4 w-4 -translate-y-1/2 text-[var(--text-secondary)]"
-              aria-hidden="true"
-            />
-            <input
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search people, companies, niches..."
-              aria-label="Search Mango Space"
-              className="h-10 w-full rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] pr-4 pl-10 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-secondary)]"
-            />
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onResetStarters}
+              title="Restore sample CRM records"
+              aria-label="Reset sample CRM records"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            >
+              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => openCreateModal()}
+              aria-label="Create new CRM record"
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#FF9F0A] px-3 text-xs font-semibold whitespace-nowrap text-white transition hover:brightness-105"
+            >
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>New Record</span>
+            </button>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-1 flex-wrap items-center gap-2">
+            <div className="relative min-w-[180px] flex-1 sm:max-w-xs">
+              <Search
+                className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-secondary)]"
+                aria-hidden="true"
+              />
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search leads..."
+                aria-label="Search Mango Space"
+                className="h-8 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] pr-3 pl-8 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] focus:border-[#FF9F0A] focus:outline-none"
+              />
+            </div>
+
+            <select
+              value={trackFilter}
+              onChange={(e) => setTrackFilter(e.target.value)}
+              aria-label="Filter by track"
+              className="h-8 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 text-xs font-medium text-[var(--text-primary)] focus:outline-none"
+            >
+              <option value="all">All Tracks</option>
+              {availableTracks.map((t) => (
+                <option key={t} value={t}>
+                  {t}
+                </option>
+              ))}
+            </select>
+
+            <select
+              value={stageFilter}
+              onChange={(e) =>
+                setStageFilter(e.target.value as CrmStage | "all")
+              }
+              aria-label="Filter by stage"
+              className="h-8 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 text-xs font-medium text-[var(--text-primary)] focus:outline-none"
+            >
+              <option value="all">All Stages</option>
+              {CRM_STAGES.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.label}
+                </option>
+              ))}
+            </select>
           </div>
 
-          <select
-            value={trackFilter}
-            onChange={(e) => setTrackFilter(e.target.value)}
-            aria-label="Filter by track"
-            className="h-10 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 text-xs font-medium text-[var(--text-primary)]"
-          >
-            <option value="all">All Tracks</option>
-            {availableTracks.map((t) => (
-              <option key={t} value={t}>
-                {t}
-              </option>
+          <div className="inline-flex rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-0.5">
+            {(
+              [
+                { id: "list", label: "Table", Icon: List },
+                { id: "pipeline", label: "Board", Icon: Columns3 },
+              ] as const
+            ).map(({ id, label, Icon }) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setViewMode(id)}
+                className={`inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition ${
+                  viewMode === id
+                    ? "bg-[#1D1D1F] text-[#F5F5F7] dark:bg-[#F5F5F7] dark:text-[#0B0B0F]"
+                    : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{label}</span>
+              </button>
             ))}
-          </select>
-
-          <select
-            value={stageFilter}
-            onChange={(e) =>
-              setStageFilter(e.target.value as CrmStage | "all")
-            }
-            aria-label="Filter by stage"
-            className="h-10 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 text-xs font-medium text-[var(--text-primary)]"
-          >
-            <option value="all">All Stages</option>
-            {CRM_STAGES.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.label}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        {/* View switcher: Cards | List | Pipeline */}
-        <div className="inline-flex items-center gap-1 self-start rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1">
-          {(
-            [
-              { id: "cards", label: "Cards", Icon: LayoutGrid },
-              { id: "list", label: "List", Icon: List },
-              { id: "pipeline", label: "Pipeline", Icon: Columns3 },
-            ] as const
-          ).map(({ id, label, Icon }) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => setViewMode(id)}
-              className={`inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition ${
-                viewMode === id
-                  ? "bg-[#1D1D1F] text-[#F5F5F7] dark:bg-[#F5F5F7] dark:text-[#0B0B0F]"
-                  : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-              }`}
-            >
-              <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{label}</span>
-            </button>
-          ))}
+          </div>
         </div>
       </div>
 
-      {/* Main CRM View + Contextual Inspector */}
-      <div className="flex items-start gap-6">
+      {/* Main Commercial Table / Board + Docked Inspector */}
+      <div className="flex items-start gap-4">
         <div className="min-w-0 flex-1">
           {filtered.length === 0 ? (
-            <GlassCard
-              variant="default"
-              radius="xl"
-              padding="lg"
-              className="text-center"
-            >
-              <p className="text-base font-semibold text-[var(--text-primary)]">
+            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-10 text-center">
+              <p className="text-sm font-semibold text-[var(--text-primary)]">
                 No matching records
               </p>
-              <p className="mt-1 text-sm text-[var(--text-secondary)]">
-                Adjust filters or click + New Record to add someone.
+              <p className="mt-1 text-xs text-[var(--text-secondary)]">
+                Clear filters or add a new lead to get started.
               </p>
               <div className="mt-4 flex justify-center gap-2">
-                <PillButton
-                  variant="glass"
-                  size="sm"
+                <button
+                  type="button"
                   onClick={() => {
                     setQuery("");
                     setTrackFilter("all");
                     setStageFilter("all");
                   }}
+                  className="h-8 rounded-lg border border-[var(--border-subtle)] px-3 text-xs font-medium text-[var(--text-primary)]"
                 >
                   Clear Filters
-                </PillButton>
-                <PillButton
-                  variant="mango"
-                  size="sm"
+                </button>
+                <button
+                  type="button"
                   onClick={() => openCreateModal()}
+                  className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#FF9F0A] px-3 text-xs font-semibold text-white"
                 >
                   <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>New Record</span>
-                </PillButton>
+                </button>
               </div>
-            </GlassCard>
-          ) : viewMode === "cards" ? (
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 2xl:grid-cols-3">
-              {filtered.map((rec) => {
-                const isSelected = rec.id === selectedId;
-                const stageMeta = getStageMeta(rec.stage);
-                const folderMeta = getFolderMeta(rec.folder);
-
-                return (
-                  <GlassCard
-                    key={rec.id}
-                    variant={isSelected ? "iridescent" : "default"}
-                    radius="lg"
-                    padding="md"
-                    interactive
-                    onClick={() => onSelectId(rec.id)}
-                    role="button"
-                    tabIndex={0}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" || e.key === " ") {
-                        e.preventDefault();
-                        onSelectId(rec.id);
-                      }
-                    }}
-                    className="cursor-pointer text-left"
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span
-                          className="rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
-                          style={{
-                            backgroundColor: `${folderMeta.accent}1A`,
-                            color: folderMeta.accent,
-                          }}
-                        >
-                          {rec.track}
-                        </span>
-                        <span
-                          className="rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
-                          style={{
-                            backgroundColor: `${stageMeta.color}1A`,
-                            color: stageMeta.color,
-                          }}
-                        >
-                          {stageMeta.label}
-                        </span>
-                      </div>
-
-                      <button
-                        type="button"
-                        aria-label={rec.pinned ? "Unpin record" : "Pin record"}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onTogglePin(rec.id);
-                        }}
-                        className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[var(--text-secondary)] hover:bg-[var(--border-subtle)]"
-                      >
-                        <Pin
-                          className={`h-3.5 w-3.5 ${
-                            rec.pinned ? "text-[#FF6B4A]" : ""
-                          }`}
-                          aria-hidden="true"
-                        />
-                      </button>
-                    </div>
-
-                    <h3 className="mt-3 truncate text-base font-semibold text-[var(--text-primary)]">
-                      {rec.name}
-                    </h3>
-                    <p className="mt-0.5 truncate text-sm text-[var(--text-secondary)]">
-                      {[rec.role, rec.company].filter(Boolean).join(" · ") ||
-                        rec.audienceSegment ||
-                        rec.kind}
-                    </p>
-
-                    <div className="mt-4 flex items-center justify-between border-t border-[var(--border-subtle)] pt-3 text-xs text-[var(--text-secondary)]">
-                      <span className="font-medium text-[var(--text-primary)]">
-                        {rec.estimatedValue || "Target"}
-                      </span>
-                      {rec.followUpDate && (
-                        <span className="inline-flex items-center gap-1 tabular-nums">
-                          <Calendar className="h-3 w-3" aria-hidden="true" />
-                          {rec.followUpDate}
-                        </span>
-                      )}
-                    </div>
-                  </GlassCard>
-                );
-              })}
             </div>
           ) : viewMode === "list" ? (
-            <div className="overflow-hidden rounded-[24px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-[var(--shadow-bento)]">
+            <div className="overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
+              <div className="hidden grid-cols-12 gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-secondary)] md:grid">
+                <span className="col-span-5">Contact / Target</span>
+                <span className="col-span-3">Track</span>
+                <span className="col-span-2">Value / Goal</span>
+                <span className="col-span-2 text-right">Stage</span>
+              </div>
+
               <div className="divide-y divide-[var(--border-subtle)]">
                 {filtered.map((rec) => {
                   const stageMeta = getStageMeta(rec.stage);
+                  const active = rec.id === selectedId;
                   return (
                     <button
                       key={rec.id}
                       type="button"
                       onClick={() => onSelectId(rec.id)}
-                      className={`flex w-full flex-col justify-between gap-2 px-5 py-4 text-left transition hover:bg-[var(--bg-canvas)]/70 sm:flex-row sm:items-center ${
-                        rec.id === selectedId ? "bg-[#FF9F0A]/8" : ""
+                      className={`grid w-full grid-cols-1 gap-2 px-4 py-3 text-left transition hover:bg-[var(--bg-canvas)]/60 md:grid-cols-12 md:items-center md:gap-3 ${
+                        active ? "bg-[#FF9F0A]/8" : ""
                       }`}
                     >
-                      <div className="min-w-0">
+                      <div className="min-w-0 md:col-span-5">
                         <p className="truncate text-sm font-semibold text-[var(--text-primary)]">
                           {rec.name}
                         </p>
                         <p className="mt-0.5 flex items-center gap-1.5 truncate text-xs text-[var(--text-secondary)]">
-                          <Building2 className="h-3 w-3 shrink-0" aria-hidden="true" />
-                          <span>
-                            {[rec.company, rec.track].filter(Boolean).join(" · ")}
+                          <Building2
+                            className="h-3 w-3 shrink-0"
+                            aria-hidden="true"
+                          />
+                          <span className="truncate">
+                            {[rec.role, rec.company]
+                              .filter(Boolean)
+                              .join(" · ") || rec.audienceSegment || rec.kind}
                           </span>
                         </p>
                       </div>
 
-                      <div className="flex shrink-0 items-center gap-3">
-                        {rec.estimatedValue && (
-                          <span className="text-xs font-medium text-[var(--text-primary)]">
-                            {rec.estimatedValue}
+                      <div className="hidden min-w-0 text-xs text-[var(--text-secondary)] md:col-span-3 md:block">
+                        <span className="block truncate">{rec.track}</span>
+                      </div>
+
+                      <div className="min-w-0 text-xs text-[var(--text-primary)] md:col-span-2">
+                        <span className="truncate block font-medium">
+                          {rec.estimatedValue || "—"}
+                        </span>
+                        {rec.followUpDate && (
+                          <span className="mt-0.5 inline-flex items-center gap-1 text-[11px] tabular-nums text-[var(--text-secondary)]">
+                            <Calendar className="h-3 w-3" aria-hidden="true" />
+                            {rec.followUpDate}
                           </span>
                         )}
+                      </div>
+
+                      <div className="flex items-center justify-between md:col-span-2 md:justify-end">
+                        <span className="text-[11px] text-[var(--text-secondary)] md:hidden">
+                          {rec.track}
+                        </span>
                         <span
-                          className="rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
+                          className="rounded-md px-2 py-0.5 text-[11px] font-semibold"
                           style={{
-                            backgroundColor: `${stageMeta.color}1A`,
+                            backgroundColor: `${stageMeta.color}18`,
                             color: stageMeta.color,
                           }}
                         >
@@ -458,53 +350,48 @@ export function MangoSpaceView({
               </div>
             </div>
           ) : (
-            /* Pipeline Columns View */
-            <div className="flex gap-4 overflow-x-auto pb-4">
+            /* Clean Flat Kanban Board */
+            <div className="flex gap-3 overflow-x-auto pb-4">
               {CRM_STAGES.slice(0, 6).map((stageCol) => {
                 const colItems = filtered.filter((r) => r.stage === stageCol.id);
                 return (
                   <div
                     key={stageCol.id}
-                    className="w-72 shrink-0 rounded-[24px] border border-[var(--border-subtle)] bg-[var(--bg-surface)]/70 p-3.5"
+                    className="w-68 shrink-0 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3"
                   >
-                    <div className="flex items-center justify-between px-1 pb-3">
+                    <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-2">
                       <span
                         className="text-xs font-semibold uppercase tracking-wide"
                         style={{ color: stageCol.color }}
                       >
                         {stageCol.label}
                       </span>
-                      <span className="tabular-nums rounded-full bg-[var(--bg-canvas)] px-2 py-0.5 text-xs font-semibold text-[var(--text-secondary)]">
+                      <span className="tabular-nums text-xs font-semibold text-[var(--text-secondary)]">
                         {colItems.length}
                       </span>
                     </div>
 
-                    <div className="space-y-2.5">
+                    <div className="mt-2.5 divide-y divide-[var(--border-subtle)] rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)]">
                       {colItems.map((rec) => (
                         <button
                           key={rec.id}
                           type="button"
                           onClick={() => onSelectId(rec.id)}
-                          className={`w-full rounded-2xl border p-3.5 text-left transition ${
-                            rec.id === selectedId
-                              ? "border-[#FF9F0A] bg-[var(--bg-surface)]"
-                              : "border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--border-strong)]"
+                          className={`w-full px-3 py-2.5 text-left transition hover:bg-[var(--bg-surface)] ${
+                            rec.id === selectedId ? "bg-[#FF9F0A]/10" : ""
                           }`}
                         >
-                          <p className="text-xs font-medium text-[#FF9F0A]">
-                            {rec.track}
-                          </p>
-                          <p className="mt-1 truncate text-sm font-semibold text-[var(--text-primary)]">
+                          <p className="truncate text-xs font-semibold text-[var(--text-primary)]">
                             {rec.name}
                           </p>
-                          <p className="mt-0.5 truncate text-xs text-[var(--text-secondary)]">
-                            {rec.company || rec.estimatedValue || "Tap to inspect"}
+                          <p className="mt-0.5 truncate text-[11px] text-[var(--text-secondary)]">
+                            {rec.company || rec.track}
                           </p>
                         </button>
                       ))}
                       {colItems.length === 0 && (
-                        <div className="rounded-2xl border border-dashed border-[var(--border-subtle)] px-3 py-6 text-center text-xs text-[var(--text-secondary)]">
-                          No items
+                        <div className="px-3 py-4 text-center text-xs text-[var(--text-secondary)]">
+                          Empty
                         </div>
                       )}
                     </div>

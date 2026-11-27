@@ -542,47 +542,42 @@ export function WorkspaceClient() {
       />
 
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Top Frosted Workspace Bar */}
-        <header className="sticky top-0 z-30 border-b border-[var(--border-subtle)] bg-[var(--bg-glass)] backdrop-blur-2xl">
-          <div className="flex h-16 items-center justify-between gap-3 px-4 sm:px-6">
+        {/* Clean Commercial Top Bar */}
+        <header className="sticky top-0 z-30 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]">
+          <div className="flex h-14 items-center justify-between gap-3 px-4 sm:px-6">
             <div className="flex min-w-0 items-center gap-2.5">
               <button
                 type="button"
                 onClick={() => setMobileDrawerOpen(true)}
                 aria-label="Open workspace menu"
-                className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] lg:hidden"
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-primary)] lg:hidden"
               >
-                <Menu className="h-5 w-5" aria-hidden="true" />
+                <Menu className="h-4 w-4" aria-hidden="true" />
               </button>
 
               <button
                 type="button"
                 onClick={() => setDesktopSidebarOpen((prev) => !prev)}
                 aria-label="Toggle workspace sidebar"
-                className="hidden h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] transition hover:border-[var(--border-strong)] lg:inline-flex"
+                className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-primary)] transition hover:border-[var(--border-strong)] lg:inline-flex"
               >
                 <Menu className="h-4 w-4" aria-hidden="true" />
               </button>
 
-              <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <span className="truncate text-sm font-semibold text-[var(--text-primary)] sm:text-base">
-                    {BRAND.name}
-                  </span>
-                  {isPro ? (
-                    <span className="hidden items-center gap-1 rounded-full bg-[#FF9F0A]/15 px-2.5 py-0.5 text-[11px] font-semibold text-[#FF9F0A] sm:inline-flex">
-                      <Crown className="h-3 w-3" aria-hidden="true" />
-                      Pro
-                    </span>
-                  ) : userEmail ? (
-                    <span className="hidden rounded-full bg-[#30D158]/15 px-2.5 py-0.5 text-[11px] font-semibold text-[#248A3D] sm:inline-flex dark:text-[#30D158]">
-                      Free
-                    </span>
-                  ) : null}
-                </div>
-                <p className="truncate text-xs text-[var(--text-secondary)] sm:text-sm">
+              <div className="flex min-w-0 items-center gap-2 text-sm">
+                <span className="truncate font-semibold text-[var(--text-primary)]">
+                  {BRAND.name}
+                </span>
+                <span className="text-[var(--text-secondary)]">/</span>
+                <span className="truncate text-[var(--text-secondary)]">
                   {sectionLabel}
-                </p>
+                </span>
+                {isPro && (
+                  <span className="hidden items-center gap-1 rounded-md bg-[#FF9F0A]/15 px-2 py-0.5 text-[10px] font-semibold text-[#FF9F0A] sm:inline-flex">
+                    <Crown className="h-3 w-3" aria-hidden="true" />
+                    Pro
+                  </span>
+                )}
               </div>
             </div>
 
@@ -591,24 +586,13 @@ export function WorkspaceClient() {
                 <button
                   type="button"
                   onClick={() => setSearchOpen(true)}
-                  className="inline-flex h-10 items-center gap-2 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 text-xs font-medium text-[var(--text-secondary)] transition hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+                  className="inline-flex h-9 items-center gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 text-xs font-medium text-[var(--text-secondary)] transition hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
                 >
                   <Search className="h-3.5 w-3.5" aria-hidden="true" />
                   <span className="hidden sm:inline">Search</span>
-                  <kbd className="hidden rounded bg-[var(--bg-canvas)] px-1.5 py-0.5 text-[10px] font-semibold md:inline">
+                  <kbd className="hidden rounded bg-[var(--bg-surface)] px-1.5 py-0.5 text-[10px] font-semibold md:inline">
                     ⌘K
                   </kbd>
-                </button>
-              )}
-
-              {!isPro && userEmail && (
-                <button
-                  type="button"
-                  onClick={() => setManualSection("directory")}
-                  className="hidden items-center gap-1.5 rounded-full bg-[#FF9F0A]/15 px-3 py-1.5 text-xs font-semibold text-[#FF9F0A] transition hover:bg-[#FF9F0A] hover:text-white sm:inline-flex"
-                >
-                  <Crown className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Upgrade ₹199</span>
                 </button>
               )}
 
@@ -616,14 +600,13 @@ export function WorkspaceClient() {
                 <ThemeToggle variant="compact" />
               </div>
 
-              <PillButton
-                variant="primary"
-                size="sm"
+              <button
+                type="button"
                 onClick={() => setSignInOpen(true)}
-                className="h-10 px-4"
+                className="inline-flex h-9 items-center rounded-lg bg-[#1D1D1F] px-3.5 text-xs font-semibold text-[#F5F5F7] transition hover:opacity-90 dark:bg-[#F5F5F7] dark:text-[#0B0B0F]"
               >
                 {userEmail ? "Account & MCP" : "Sign In"}
-              </PillButton>
+              </button>
             </div>
           </div>
         </header>
