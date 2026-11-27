@@ -97,24 +97,19 @@ export function WorkspaceSidebar({
               onSelectSection("home");
               if (isMobile) onCloseMobile();
             }}
-            className={`flex min-h-[44px] w-full items-center justify-between rounded-2xl px-3.5 text-sm font-medium transition ${
+            className={`flex min-h-[44px] w-full items-center gap-2.5 rounded-2xl px-3.5 text-sm font-medium transition ${
               activeSection === "home"
                 ? "bg-gradient-to-r from-[#FF9F0A]/18 via-[#FF6B4A]/14 to-transparent text-[var(--text-primary)] ring-1 ring-[#FF9F0A]/40"
                 : "text-[var(--text-secondary)] hover:bg-[var(--border-subtle)] hover:text-[var(--text-primary)]"
             }`}
           >
-            <span className="flex items-center gap-2.5">
-              <LayoutGrid
-                className={`h-4 w-4 ${
-                  activeSection === "home" ? "text-[#FF6B4A]" : ""
-                }`}
-                aria-hidden="true"
-              />
-              <span>Home Bento</span>
-            </span>
-            <span className="rounded-full bg-[#FF6B4A]/15 px-2 py-0.5 text-[10px] font-semibold text-[#FF6B4A]">
-              Home
-            </span>
+            <LayoutGrid
+              className={`h-4 w-4 ${
+                activeSection === "home" ? "text-[#FF6B4A]" : ""
+              }`}
+              aria-hidden="true"
+            />
+            <span>Home Bento</span>
           </button>
 
           <button
@@ -123,24 +118,19 @@ export function WorkspaceSidebar({
               onSelectSection("mango-space");
               if (isMobile) onCloseMobile();
             }}
-            className={`flex min-h-[44px] w-full items-center justify-between rounded-2xl px-3.5 text-sm font-medium transition ${
+            className={`flex min-h-[44px] w-full items-center gap-2.5 rounded-2xl px-3.5 text-sm font-medium transition ${
               activeSection === "mango-space"
                 ? "bg-gradient-to-r from-[#FF9F0A]/18 via-[#FF6B4A]/14 to-transparent text-[var(--text-primary)] ring-1 ring-[#FF9F0A]/40"
                 : "text-[var(--text-secondary)] hover:bg-[var(--border-subtle)] hover:text-[var(--text-primary)]"
             }`}
           >
-            <span className="flex items-center gap-2.5">
-              <Rocket
-                className={`h-4 w-4 ${
-                  activeSection === "mango-space" ? "text-[#FF9F0A]" : ""
-                }`}
-                aria-hidden="true"
-              />
-              <span>Mango Space</span>
-            </span>
-            <span className="rounded-full bg-[#FF9F0A]/15 px-2 py-0.5 text-[10px] font-semibold text-[#FF9F0A]">
-              CRM
-            </span>
+            <Rocket
+              className={`h-4 w-4 ${
+                activeSection === "mango-space" ? "text-[#FF9F0A]" : ""
+              }`}
+              aria-hidden="true"
+            />
+            <span>Mango Space</span>
           </button>
 
           <button
@@ -149,24 +139,19 @@ export function WorkspaceSidebar({
               onSelectSection("directory");
               if (isMobile) onCloseMobile();
             }}
-            className={`flex min-h-[44px] w-full items-center justify-between rounded-2xl px-3.5 text-sm font-medium transition ${
+            className={`flex min-h-[44px] w-full items-center gap-2.5 rounded-2xl px-3.5 text-sm font-medium transition ${
               activeSection === "directory"
                 ? "bg-gradient-to-r from-[#FF9F0A]/18 via-[#FF6B4A]/14 to-transparent text-[var(--text-primary)] ring-1 ring-[#FF9F0A]/40"
                 : "text-[var(--text-secondary)] hover:bg-[var(--border-subtle)] hover:text-[var(--text-primary)]"
             }`}
           >
-            <span className="flex items-center gap-2.5">
-              <Users
-                className={`h-4 w-4 ${
-                  activeSection === "directory" ? "text-[#FF9F0A]" : ""
-                }`}
-                aria-hidden="true"
-              />
-              <span>Directory</span>
-            </span>
-            <span className="rounded-full bg-[#30D158]/15 px-2 py-0.5 text-[10px] font-semibold text-[#248A3D] dark:text-[#30D158]">
-              Live
-            </span>
+            <Users
+              className={`h-4 w-4 ${
+                activeSection === "directory" ? "text-[#FF9F0A]" : ""
+              }`}
+              aria-hidden="true"
+            />
+            <span>Directory</span>
           </button>
 
           <button
@@ -175,24 +160,19 @@ export function WorkspaceSidebar({
               onSelectSection("notes");
               if (isMobile) onCloseMobile();
             }}
-            className={`flex min-h-[44px] w-full items-center justify-between rounded-2xl px-3.5 text-sm font-medium transition ${
+            className={`flex min-h-[44px] w-full items-center gap-2.5 rounded-2xl px-3.5 text-sm font-medium transition ${
               activeSection === "notes"
                 ? "bg-gradient-to-r from-[#FF9F0A]/18 via-[#FF6B4A]/14 to-transparent text-[var(--text-primary)] ring-1 ring-[#FF9F0A]/40"
                 : "text-[var(--text-secondary)] hover:bg-[var(--border-subtle)] hover:text-[var(--text-primary)]"
             }`}
           >
-            <span className="flex items-center gap-2.5">
-              <FileText
-                className={`h-4 w-4 ${
-                  activeSection === "notes" ? "text-[#AF52DE]" : ""
-                }`}
-                aria-hidden="true"
-              />
-              <span>Notes &amp; Docs</span>
-            </span>
-            <span className="rounded-full bg-[#30D158]/15 px-2 py-0.5 text-[10px] font-semibold text-[#248A3D] dark:text-[#30D158]">
-              Live
-            </span>
+            <FileText
+              className={`h-4 w-4 ${
+                activeSection === "notes" ? "text-[#AF52DE]" : ""
+              }`}
+              aria-hidden="true"
+            />
+            <span>Notes &amp; Docs</span>
           </button>
 
           <button
@@ -201,24 +181,19 @@ export function WorkspaceSidebar({
               onSelectSection("calendar-files");
               if (isMobile) onCloseMobile();
             }}
-            className={`flex min-h-[44px] w-full items-center justify-between rounded-2xl px-3.5 text-sm font-medium transition ${
+            className={`flex min-h-[44px] w-full items-center gap-2.5 rounded-2xl px-3.5 text-sm font-medium transition ${
               activeSection === "calendar-files"
                 ? "bg-gradient-to-r from-[#FF9F0A]/18 via-[#FF6B4A]/14 to-transparent text-[var(--text-primary)] ring-1 ring-[#FF9F0A]/40"
                 : "text-[var(--text-secondary)] hover:bg-[var(--border-subtle)] hover:text-[var(--text-primary)]"
             }`}
           >
-            <span className="flex items-center gap-2.5">
-              <Calendar
-                className={`h-4 w-4 ${
-                  activeSection === "calendar-files" ? "text-[#FF375F]" : ""
-                }`}
-                aria-hidden="true"
-              />
-              <span>Calendar &amp; Files</span>
-            </span>
-            <span className="rounded-full bg-[#30D158]/15 px-2 py-0.5 text-[10px] font-semibold text-[#248A3D] dark:text-[#30D158]">
-              Live
-            </span>
+            <Calendar
+              className={`h-4 w-4 ${
+                activeSection === "calendar-files" ? "text-[#FF375F]" : ""
+              }`}
+              aria-hidden="true"
+            />
+            <span>Calendar &amp; Files</span>
           </button>
         </nav>
 
