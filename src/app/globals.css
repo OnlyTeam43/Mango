@@ -1,0 +1,140 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --bg-canvas: #F5F5F7;
+  --bg-surface: #FFFFFF;
+  --bg-surface-elevated: rgba(255, 255, 255, 0.76);
+  --bg-glass: rgba(255, 255, 255, 0.68);
+  --text-primary: #1D1D1F;
+  --text-secondary: #86868B;
+  --border-subtle: rgba(29, 29, 31, 0.08);
+  --border-strong: rgba(29, 29, 31, 0.14);
+  --border-glass: rgba(255, 255, 255, 0.72);
+  --shadow-bento: 0 10px 30px -12px rgba(29, 29, 31, 0.08),
+    0 1px 2px rgba(29, 29, 31, 0.04);
+  --shadow-glass: 0 20px 50px -16px rgba(29, 29, 31, 0.12),
+    0 2px 6px rgba(29, 29, 31, 0.04);
+
+  /* Mango Iridescent Palette */
+  --mango-gold: #FF9F0A;
+  --mango-amber: #FFB340;
+  --mango-coral: #FF6B4A;
+  --mango-rose: #FF375F;
+  --mango-plum: #AF52DE;
+  --mango-gradient: linear-gradient(
+    135deg,
+    #FF9F0A 0%,
+    #FFB340 28%,
+    #FF6B4A 58%,
+    #FF375F 84%,
+    #AF52DE 100%
+  );
+}
+
+.dark {
+  --bg-canvas: #0B0B0F;
+  --bg-surface: #15151A;
+  --bg-surface-elevated: rgba(21, 21, 26, 0.78);
+  --bg-glass: rgba(21, 21, 26, 0.72);
+  --text-primary: #F5F5F7;
+  --text-secondary: #98989F;
+  --border-subtle: rgba(245, 245, 247, 0.09);
+  --border-strong: rgba(245, 245, 247, 0.16);
+  --border-glass: rgba(255, 255, 255, 0.12);
+  --shadow-bento: 0 18px 44px -18px rgba(0, 0, 0, 0.65),
+    0 1px 0 rgba(255, 255, 255, 0.04) inset;
+  --shadow-glass: 0 24px 60px -16px rgba(0, 0, 0, 0.72),
+    0 1px 0 rgba(255, 255, 255, 0.06) inset;
+}
+
+@theme inline {
+  --color-canvas: var(--bg-canvas);
+  --color-surface: var(--bg-surface);
+  --color-primary: var(--text-primary);
+  --color-secondary: var(--text-secondary);
+  --color-mango-gold: var(--mango-gold);
+  --color-mango-amber: var(--mango-amber);
+  --color-mango-coral: var(--mango-coral);
+  --color-mango-rose: var(--mango-rose);
+  --color-mango-plum: var(--mango-plum);
+  --font-sans: var(--font-inter), -apple-system, BlinkMacSystemFont,
+    "SF Pro Display", "SF Pro Text", "Helvetica Neue", Arial, sans-serif;
+}
+
+html {
+  scroll-behavior: smooth;
+  color-scheme: light;
+}
+
+html.dark {
+  color-scheme: dark;
+}
+
+body {
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+/* Tabular numbers for counters, dates, and workspace metrics */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Mango gradient text & subtle iridescent surfaces */
+.mango-text-gradient {
+  background: var(--mango-gradient);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.mango-iridescent-ring {
+  position: relative;
+}
+
+.mango-iridescent-ring::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  background: linear-gradient(
+    135deg,
+    rgba(255, 159, 10, 0.45),
+    rgba(255, 179, 64, 0.28),
+    rgba(255, 107, 74, 0.36),
+    rgba(255, 55, 95, 0.32),
+    rgba(175, 82, 222, 0.28)
+  );
+  -webkit-mask: linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+}
+
+/* Focus visibility */
+:focus-visible {
+  outline: 2px solid var(--mango-gold);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
