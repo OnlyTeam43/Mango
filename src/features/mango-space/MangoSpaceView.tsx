@@ -9,7 +9,6 @@ import {
   List,
   Pin,
   Plus,
-  Rocket,
   RotateCcw,
   Search,
   Sparkles,
@@ -26,7 +25,6 @@ import { CRM_FOLDERS, CRM_STAGES, getFolderMeta, getStageMeta } from "./constant
 import { CrmInspectorPanel } from "./CrmInspectorPanel";
 import { CrmRecordModal } from "./CrmRecordModal";
 
-type FolderFilter = "all" | CrmFolder;
 type ViewMode = "cards" | "list" | "pipeline";
 
 interface MangoSpaceViewProps {
@@ -56,7 +54,7 @@ export function MangoSpaceView({
   onAddInteraction,
   onResetStarters,
 }: MangoSpaceViewProps) {
-  const [folderFilter, setFolderFilter] = useState<FolderFilter>("all");
+  const [folderFilter, setFolderFilter] = useState<CrmFolder>("empire");
   const [trackFilter, setTrackFilter] = useState<string>("all");
   const [stageFilter, setStageFilter] = useState<CrmStage | "all">("all");
   const [query, setQuery] = useState("");
@@ -73,17 +71,15 @@ export function MangoSpaceView({
     [records]
   );
 
-  const availableTracks = useMemo(() => {
-    if (folderFilter === "all") {
-      return [...CRM_FOLDERS[0].tracks, ...CRM_FOLDERS[1].tracks];
-    }
-    return getFolderMeta(folderFilter).tracks;
-  }, [folderFilter]);
+  const availableTracks = useMemo(
+    () => getFolderMeta(folderFilter).tracks,
+    [folderFilter]
+  );
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return records.filter((rec) => {
-      if (folderFilter !== "all" && rec.folder !== folderFilter) return false;
+      if (rec.folder !== folderFilter) return false;
       if (trackFilter !== "all" && rec.track !== trackFilter) return false;
       if (stageFilter !== "all" && rec.stage !== stageFilter) return false;
       if (!q) return true;
@@ -108,11 +104,7 @@ export function MangoSpaceView({
       {/* Header with prominent + Create button */}
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FF9F0A]/15 px-3 py-1 text-xs font-semibold text-[#FF9F0A]">
-            <Rocket className="h-3.5 w-3.5" aria-hidden="true" />
-            Mango Space · CRM
-          </span>
-          <h1 className="mt-2.5 text-3xl font-semibold tracking-[-0.03em] text-[var(--text-primary)] sm:text-4xl">
+          <h1 className="text-3xl font-semibold tracking-[-0.03em] text-[var(--text-primary)] sm:text-4xl">
             Empire &amp; Cashflow CRM
           </h1>
           <p className="mt-1.5 text-base text-[var(--text-secondary)] sm:text-lg">
@@ -143,31 +135,7 @@ export function MangoSpaceView({
       </div>
 
       {/* Dual Folder Bento Switcher */}
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-        <button
-          type="button"
-          onClick={() => {
-            setFolderFilter("all");
-            setTrackFilter("all");
-          }}
-          className={`flex items-center justify-between rounded-[20px] border p-4 text-left transition ${
-            folderFilter === "all"
-              ? "border-[#FF9F0A] bg-[var(--bg-surface)] shadow-[var(--shadow-bento)]"
-              : "border-[var(--border-subtle)] bg-[var(--bg-surface)]/70 hover:border-[var(--border-strong)]"
-          }`}
-        >
-          <div>
-            <p className="text-sm font-semibold text-[var(--text-primary)]">
-              All Records
-            </p>
-            <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
-              Combined CRM pipeline
-            </p>
-          </div>
-          <span className="tabular-nums rounded-full bg-[var(--bg-canvas)] px-3 py-1 text-sm font-semibold text-[var(--text-primary)]">
-            {records.length}
-          </span>
-        </button>
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
 
         {CRM_FOLDERS.map((folder) => {
           const active = folderFilter === folder.id;
@@ -557,7 +525,7 @@ export function MangoSpaceView({
 
       <CrmRecordModal
         open={modalOpen}
-        defaultFolder={folderFilter === "all" ? "empire" : folderFilter}
+        defaultFolder={folderFilter}
         editingRecord={editingRecord}
         onClose={() => {
           setModalOpen(false);

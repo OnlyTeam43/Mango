@@ -204,7 +204,7 @@ export function DirectoryView({
               </div>
             </GlassCard>
           ) : (
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-2 2xl:grid-cols-3">
+            <div className="grid grid-cols-1 gap-3 sm:gap-4 sm:grid-cols-2 lg:grid-cols-2 2xl:grid-cols-3">
               {filtered.map((entry) => {
                 const isSelected = entry.id === selectedId;
                 const isPinned =
@@ -215,7 +215,7 @@ export function DirectoryView({
                     key={entry.id}
                     variant={isSelected ? "iridescent" : "default"}
                     radius="lg"
-                    padding="md"
+                    padding="none"
                     interactive
                     onClick={() => onSelectId(entry.id)}
                     role="button"
@@ -226,13 +226,13 @@ export function DirectoryView({
                         onSelectId(entry.id);
                       }
                     }}
-                    className="cursor-pointer text-left"
+                    className="cursor-pointer p-3.5 text-left sm:p-6"
                   >
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="flex min-w-0 items-center gap-3">
+                    <div className="flex items-start justify-between gap-2.5 sm:gap-3">
+                      <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
                         {entry.type === "person" ? (
                           <div
-                            className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-sm font-semibold text-white"
+                            className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-xs font-semibold text-white sm:h-11 sm:w-11 sm:rounded-2xl sm:text-sm"
                             style={{ backgroundColor: entry.avatarColor }}
                           >
                             {entry.name
@@ -242,7 +242,7 @@ export function DirectoryView({
                               .slice(0, 2)
                               .toUpperCase()}
                             <span
-                              className="absolute -right-0.5 -bottom-0.5 h-3 w-3 rounded-full ring-2 ring-[var(--bg-surface)]"
+                              className="absolute -right-0.5 -bottom-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-[var(--bg-surface)] sm:h-3 sm:w-3"
                               style={{
                                 backgroundColor: STATUS_DOT[entry.status],
                               }}
@@ -250,22 +250,22 @@ export function DirectoryView({
                           </div>
                         ) : entry.type === "space" ? (
                           <div
-                            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-white"
+                            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-white sm:h-11 sm:w-11 sm:rounded-2xl"
                             style={{ backgroundColor: entry.color }}
                           >
-                            <Layers className="h-5 w-5" aria-hidden="true" />
+                            <Layers className="h-4 w-4 sm:h-5 sm:w-5" aria-hidden="true" />
                           </div>
                         ) : (
-                          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[#FF6B4A]">
-                            <Globe className="h-5 w-5" aria-hidden="true" />
+                          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[#FF6B4A] sm:h-11 sm:w-11 sm:rounded-2xl">
+                            <Globe className="h-4 w-4 sm:h-5 sm:w-5" aria-hidden="true" />
                           </div>
                         )}
 
                         <div className="min-w-0">
-                          <p className="truncate text-base font-semibold text-[var(--text-primary)]">
+                          <p className="truncate text-sm font-semibold text-[var(--text-primary)] sm:text-base">
                             {entry.type === "link" ? entry.title : entry.name}
                           </p>
-                          <p className="truncate text-sm text-[var(--text-secondary)]">
+                          <p className="truncate text-xs text-[var(--text-secondary)] sm:text-sm">
                             {entry.type === "person"
                               ? entry.role
                               : entry.type === "space"

@@ -117,13 +117,13 @@ export function BentoShowcase({ onSelectModule }: BentoShowcaseProps) {
           </div>
 
           {/* Interactive pill selector */}
-          <div className="mt-8 flex flex-wrap gap-2">
+          <div className="mt-6 flex flex-wrap gap-1.5 sm:mt-8 sm:gap-2">
             {STORY_SLIDES.map((slide, index) => (
               <button
                 key={slide.id}
                 type="button"
                 onClick={() => setSlideIndex(index)}
-                className={`min-h-[40px] rounded-full px-4 text-xs font-medium transition-all sm:text-sm ${
+                className={`min-h-[34px] rounded-full px-3 text-xs font-medium transition-all sm:min-h-[40px] sm:px-4 sm:text-sm ${
                   slideIndex === index
                     ? "bg-[#1D1D1F] text-[#F5F5F7] shadow-sm dark:bg-[#F5F5F7] dark:text-[#0B0B0F]"
                     : "border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
@@ -141,7 +141,7 @@ export function BentoShowcase({ onSelectModule }: BentoShowcaseProps) {
           </div>
 
           {/* Animated showcase card */}
-          <div className="mt-6">
+          <div className="mt-4 sm:mt-6">
             <AnimatePresence mode="wait">
               <motion.div
                 key={currentSlide.id}
@@ -153,12 +153,12 @@ export function BentoShowcase({ onSelectModule }: BentoShowcaseProps) {
                 <GlassCard
                   variant="elevated"
                   radius="xl"
-                  padding="lg"
-                  className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12"
+                  padding="none"
+                  className="grid grid-cols-1 items-center gap-5 p-4 sm:gap-8 sm:p-6 md:p-8 lg:grid-cols-12"
                 >
                   <div className="lg:col-span-6">
                     <span
-                      className="inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold"
+                      className="inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold sm:px-3 sm:py-1 sm:text-xs"
                       style={{
                         backgroundColor: `${currentSlide.accent}1A`,
                         color: currentSlide.accent,
@@ -166,13 +166,13 @@ export function BentoShowcase({ onSelectModule }: BentoShowcaseProps) {
                     >
                       {currentSlide.eyebrow}
                     </span>
-                    <h3 className="mt-4 text-2xl font-semibold tracking-[-0.025em] text-[var(--text-primary)] sm:text-4xl">
+                    <h3 className="mt-3 text-xl font-semibold tracking-[-0.025em] text-[var(--text-primary)] sm:mt-4 sm:text-4xl">
                       {currentSlide.title}
                     </h3>
-                    <p className="mt-3 text-base leading-relaxed text-[var(--text-secondary)]">
+                    <p className="mt-2 text-sm leading-relaxed text-[var(--text-secondary)] sm:mt-3 sm:text-base">
                       {currentSlide.description}
                     </p>
-                    <div className="mt-6 flex flex-wrap gap-3">
+                    <div className="mt-4 flex flex-wrap gap-3 sm:mt-6">
                       {currentSlide.id === "directory" ? (
                         <PillLink href="/workspace" variant="mango" size="md">
                           Try Directory Now
@@ -199,21 +199,21 @@ export function BentoShowcase({ onSelectModule }: BentoShowcaseProps) {
 
                   <div className="lg:col-span-6">
                     <div
-                      className="rounded-[24px] border border-[var(--border-subtle)] p-6"
+                      className="rounded-[20px] border border-[var(--border-subtle)] p-4 sm:rounded-[24px] sm:p-6"
                       style={{
                         background: `radial-gradient(circle at top right, ${currentSlide.accent}22, transparent 65%), var(--bg-canvas)`,
                       }}
                     >
-                      <p className="text-xs font-semibold tracking-wider text-[var(--text-secondary)] uppercase">
+                      <p className="text-[11px] font-semibold tracking-wider text-[var(--text-secondary)] uppercase sm:text-xs">
                         Key Capabilities
                       </p>
-                      <div className="mt-4 space-y-3">
+                      <div className="mt-3 space-y-2 sm:mt-4 sm:space-y-3">
                         {currentSlide.highlights.map((item, idx) => (
                           <div
                             key={item}
-                            className="flex items-center justify-between rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-3 shadow-xs"
+                            className="flex items-center justify-between rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-2.5 shadow-xs sm:rounded-2xl sm:px-4 sm:py-3"
                           >
-                            <span className="text-sm font-medium text-[var(--text-primary)]">
+                            <span className="text-xs font-medium text-[var(--text-primary)] sm:text-sm">
                               {item}
                             </span>
                             <span
@@ -237,7 +237,7 @@ export function BentoShowcase({ onSelectModule }: BentoShowcaseProps) {
       {/* Section 2: 12-Column Apple Bento Grid */}
       <section
         id="bento"
-        className="bg-[var(--bg-surface)] py-20 sm:py-28"
+        className="bg-[var(--bg-surface)] py-14 sm:py-20 md:py-28"
       >
         <div className="mx-auto max-w-6xl px-4 sm:px-6">
           <div className="mx-auto max-w-2xl text-center">
@@ -247,12 +247,12 @@ export function BentoShowcase({ onSelectModule }: BentoShowcaseProps) {
             <h2 className="mt-2 text-3xl font-semibold tracking-[-0.03em] text-[var(--text-primary)] sm:text-5xl">
               One workspace. Every rhythm.
             </h2>
-            <p className="mt-3 text-lg text-[var(--text-secondary)] sm:text-xl">
+            <p className="mt-3 text-base text-[var(--text-secondary)] sm:text-xl">
               Start in your Directory now, and grow into channels, boards, and docs.
             </p>
           </div>
 
-          <div className="mt-12 grid grid-cols-1 gap-5 md:grid-cols-12">
+          <div className="mt-8 grid grid-cols-1 gap-3.5 sm:mt-12 sm:gap-5 md:grid-cols-12">
             {/* Large Bento Card 1: Live Directory */}
             <motion.div
               initial={{ opacity: 0, y: 18 }}
@@ -264,30 +264,30 @@ export function BentoShowcase({ onSelectModule }: BentoShowcaseProps) {
               <GlassCard
                 variant="iridescent"
                 radius="xl"
-                padding="lg"
+                padding="none"
                 interactive
-                className="flex h-full flex-col justify-between bg-[var(--bg-canvas)]"
+                className="flex h-full flex-col justify-between bg-[var(--bg-canvas)] p-4 sm:p-6 md:p-8"
               >
                 <div>
                   <div className="flex items-center justify-between">
-                    <span className="inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-[#FF9F0A]/15 text-[#FF9F0A]">
-                      <Compass className="h-5 w-5" aria-hidden="true" />
+                    <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[#FF9F0A]/15 text-[#FF9F0A] sm:h-11 sm:w-11 sm:rounded-2xl">
+                      <Compass className="h-4 w-4 sm:h-5 sm:w-5" aria-hidden="true" />
                     </span>
-                    <span className="rounded-full bg-[#30D158]/15 px-3 py-1 text-xs font-semibold text-[#248A3D] dark:text-[#30D158]">
+                    <span className="rounded-full bg-[#30D158]/15 px-2.5 py-0.5 text-[11px] font-semibold text-[#248A3D] dark:text-[#30D158] sm:px-3 sm:py-1 sm:text-xs">
                       Live in Phase 1
                     </span>
                   </div>
-                  <h3 className="mt-5 text-2xl font-semibold tracking-tight text-[var(--text-primary)]">
+                  <h3 className="mt-3.5 text-lg font-semibold tracking-tight text-[var(--text-primary)] sm:mt-5 sm:text-2xl">
                     Interactive Friend &amp; Space Directory
                   </h3>
-                  <p className="mt-2 text-sm leading-relaxed text-[var(--text-secondary)] sm:text-base">
+                  <p className="mt-1.5 text-sm leading-relaxed text-[var(--text-secondary)] sm:mt-2 sm:text-base">
                     Search people by role or availability, organize active
                     spaces, and pin essential links—available immediately
                     inside the left hamburger menu without logging in.
                   </p>
                 </div>
 
-                <div className="mt-6 flex items-center justify-between border-t border-[var(--border-subtle)] pt-4">
+                <div className="mt-4 flex items-center justify-between border-t border-[var(--border-subtle)] pt-3 sm:mt-6 sm:pt-4">
                   <span className="text-xs font-medium text-[var(--text-secondary)]">
                     Saved automatically in your browser
                   </span>
@@ -309,28 +309,28 @@ export function BentoShowcase({ onSelectModule }: BentoShowcaseProps) {
               <GlassCard
                 variant="default"
                 radius="xl"
-                padding="lg"
+                padding="none"
                 interactive
-                className="flex h-full flex-col justify-between bg-[var(--bg-canvas)]"
+                className="flex h-full flex-col justify-between bg-[var(--bg-canvas)] p-4 sm:p-6 md:p-8"
               >
                 <div>
                   <div className="flex items-center justify-between">
-                    <span className="inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-[#FF6B4A]/15 text-[#FF6B4A]">
-                      <MessageCircle className="h-5 w-5" aria-hidden="true" />
+                    <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[#FF6B4A]/15 text-[#FF6B4A] sm:h-11 sm:w-11 sm:rounded-2xl">
+                      <MessageCircle className="h-4 w-4 sm:h-5 sm:w-5" aria-hidden="true" />
                     </span>
-                    <span className="rounded-full bg-[var(--border-subtle)] px-3 py-1 text-xs font-medium text-[var(--text-secondary)]">
+                    <span className="rounded-full bg-[var(--border-subtle)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--text-secondary)] sm:px-3 sm:py-1 sm:text-xs">
                       Phase 2 · Coming Soon
                     </span>
                   </div>
-                  <h3 className="mt-5 text-xl font-semibold tracking-tight text-[var(--text-primary)]">
+                  <h3 className="mt-3.5 text-lg font-semibold tracking-tight text-[var(--text-primary)] sm:mt-5 sm:text-xl">
                     Real-time Conversations
                   </h3>
-                  <p className="mt-2 text-sm leading-relaxed text-[var(--text-secondary)]">
+                  <p className="mt-1.5 text-sm leading-relaxed text-[var(--text-secondary)] sm:mt-2">
                     Clean channels, direct messages, reply threads, and instant
                     message-to-task handoffs.
                   </p>
                 </div>
-                <div className="mt-6">
+                <div className="mt-4 sm:mt-6">
                   <PillButton
                     variant="glass"
                     size="sm"
@@ -353,22 +353,22 @@ export function BentoShowcase({ onSelectModule }: BentoShowcaseProps) {
               <GlassCard
                 variant="default"
                 radius="xl"
-                padding="lg"
+                padding="none"
                 interactive
-                className="flex h-full flex-col justify-between bg-[var(--bg-canvas)]"
+                className="flex h-full flex-col justify-between bg-[var(--bg-canvas)] p-4 sm:p-6 md:p-8"
               >
                 <div>
-                  <span className="inline-flex h-10 w-10 items-center justify-center rounded-2xl bg-[#FFB340]/15 text-[#FF9F0A]">
-                    <Users className="h-5 w-5" aria-hidden="true" />
+                  <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[#FFB340]/15 text-[#FF9F0A] sm:h-10 sm:w-10 sm:rounded-2xl">
+                    <Users className="h-4 w-4 sm:h-5 sm:w-5" aria-hidden="true" />
                   </span>
-                  <h3 className="mt-4 text-lg font-semibold text-[var(--text-primary)]">
+                  <h3 className="mt-3 text-base font-semibold text-[var(--text-primary)] sm:mt-4 sm:text-lg">
                     Multiplayer Collaboration
                   </h3>
-                  <p className="mt-1.5 text-sm text-[var(--text-secondary)]">
+                  <p className="mt-1 text-sm text-[var(--text-secondary)] sm:mt-1.5">
                     Invite-only friend rooms, live presence, and quick polls.
                   </p>
                 </div>
-                <div className="mt-5">
+                <div className="mt-3.5 sm:mt-5">
                   <PillButton
                     variant="ghost"
                     size="sm"
@@ -391,22 +391,22 @@ export function BentoShowcase({ onSelectModule }: BentoShowcaseProps) {
               <GlassCard
                 variant="default"
                 radius="xl"
-                padding="lg"
+                padding="none"
                 interactive
-                className="flex h-full flex-col justify-between bg-[var(--bg-canvas)]"
+                className="flex h-full flex-col justify-between bg-[var(--bg-canvas)] p-4 sm:p-6 md:p-8"
               >
                 <div>
-                  <span className="inline-flex h-10 w-10 items-center justify-center rounded-2xl bg-[#FF375F]/15 text-[#FF375F]">
-                    <FolderKanban className="h-5 w-5" aria-hidden="true" />
+                  <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[#FF375F]/15 text-[#FF375F] sm:h-10 sm:w-10 sm:rounded-2xl">
+                    <FolderKanban className="h-4 w-4 sm:h-5 sm:w-5" aria-hidden="true" />
                   </span>
-                  <h3 className="mt-4 text-lg font-semibold text-[var(--text-primary)]">
+                  <h3 className="mt-3 text-base font-semibold text-[var(--text-primary)] sm:mt-4 sm:text-lg">
                     Projects &amp; Kanban
                   </h3>
-                  <p className="mt-1.5 text-sm text-[var(--text-secondary)]">
+                  <p className="mt-1 text-sm text-[var(--text-secondary)] sm:mt-1.5">
                     Drag-and-drop boards, deadlines, milestones, and checklists.
                   </p>
                 </div>
-                <div className="mt-5">
+                <div className="mt-3.5 sm:mt-5">
                   <PillButton
                     variant="ghost"
                     size="sm"
@@ -429,26 +429,26 @@ export function BentoShowcase({ onSelectModule }: BentoShowcaseProps) {
               <GlassCard
                 variant="dark"
                 radius="xl"
-                padding="lg"
+                padding="none"
                 interactive
-                className="flex h-full flex-col justify-between"
+                className="flex h-full flex-col justify-between p-4 sm:p-6 md:p-8"
               >
                 <div>
                   <div className="flex items-center justify-between">
-                    <span className="inline-flex h-10 w-10 items-center justify-center rounded-2xl bg-white/10 text-[#FFB340]">
-                      <FileText className="h-5 w-5" aria-hidden="true" />
+                    <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-white/10 text-[#FFB340] sm:h-10 sm:w-10 sm:rounded-2xl">
+                      <FileText className="h-4 w-4 sm:h-5 sm:w-5" aria-hidden="true" />
                     </span>
                     <Lock className="h-4 w-4 text-white/40" aria-hidden="true" />
                   </div>
-                  <h3 className="mt-4 text-lg font-semibold text-white">
+                  <h3 className="mt-3 text-base font-semibold text-white sm:mt-4 sm:text-lg">
                     Docs &amp; Opt-In Intelligence
                   </h3>
-                  <p className="mt-1.5 text-sm text-white/65">
+                  <p className="mt-1 text-sm text-white/65 sm:mt-1.5">
                     Rich nested notes plus optional BYOK summaries kept strictly
                     under your control.
                   </p>
                 </div>
-                <div className="mt-5 flex items-center gap-2">
+                <div className="mt-3.5 flex items-center gap-2 sm:mt-5">
                   <button
                     type="button"
                     onClick={() => handleOpenModule("mango-intelligence")}
