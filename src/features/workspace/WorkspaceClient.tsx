@@ -1,9 +1,8 @@
 "use client";
 
-import React, { useEffect, useState, useSyncExternalStore } from "react";
+import React, { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { useSearchParams } from "next/navigation";
-import { KeyRound, Menu, Search, X } from "lucide-react";
-import { AnimatePresence, motion } from "motion/react";
+import { Menu, Search } from "lucide-react";
 import { ComingSoonModal } from "@/components/ui/ComingSoonModal";
 import { PillButton } from "@/components/ui/PillButton";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
@@ -32,6 +31,10 @@ import {
 } from "@/features/directory/seedData";
 import { MangoSpaceView } from "@/features/mango-space/MangoSpaceView";
 import {
+  loadPillarPlans,
+  savePillarPlans,
+} from "@/features/mango-space/pillarSeedData";
+import {
   CRM_STORAGE_KEY,
   loadCrmRecords,
   saveCrmRecords,
@@ -44,6 +47,10 @@ import {
   saveWorkspaceDocs,
   STARTER_DOCS,
 } from "@/features/notes/seedData";
+import {
+  createSupabaseBrowserClient,
+  isSupabaseConfigured,
+} from "@/lib/supabase/client";
 import { generateId } from "@/lib/utils";
 import type {
   CalendarEvent,
@@ -57,6 +64,10 @@ import type {
   WorkspaceScratchpadState,
 } from "@/types/workspace";
 import { HomeBentoView } from "./HomeBentoView";
+import {
+  WorkspaceAuthIntegrationsModal,
+  type SyncStatus,
+} from "./WorkspaceAuthIntegrationsModal";
 import { WorkspaceSearchModal } from "./WorkspaceSearchModal";
 import {
   WorkspaceSidebar,
@@ -212,6 +223,115 @@ export function WorkspaceClient() {
   );
   const [searchOpen, setSearchOpen] = useState(false);
   const [signInOpen, setSignInOpen] = useState(false);
+  const [userEmail, setUserEmail] = useState<string | null>(null);
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>("local");
+
+  const pullFromCloud = useCallback(async () => {
+    setSyncStatus("syncing");
+    try {
+      const res = await fetch("/api/sync");
+      if (!res.ok) {
+        setSyncStatus("error");
+        return;
+      }
+      const data = await res.json();
+      if (data.migrationRequired) {
+        setSyncStatus("migration-required");
+        return;
+      }
+      if (Array.isArray(data.crmRecords) && data.crmRecords.length > 0) {
+        saveCrmRecords(data.crmRecords);
+        cachedCrmRaw = undefined;
+      }
+      if (Array.isArray(data.docs) && data.docs.length > 0) {
+        saveWorkspaceDocs(data.docs);
+        cachedDocsRaw = undefined;
+      }
+      if (Array.isArray(data.plans) && data.plans.length > 0) {
+        savePillarPlans(data.plans);
+      }
+      if (
+        Array.isArray(data.calendarEvents) &&
+        data.calendarEvents.length > 0
+      ) {
+        saveCalendarEvents(data.calendarEvents);
+        cachedCalRaw = undefined;
+      }
+      if (Array.isArray(data.sharedFiles) && data.sharedFiles.length > 0) {
+        saveSharedFiles(data.sharedFiles);
+        cachedFilesRaw = undefined;
+      }
+      window.dispatchEvent(new Event(STORE_EVENT));
+      setSyncStatus("synced");
+    } catch {
+      setSyncStatus("error");
+    }
+  }, []);
+
+  const pushToCloud = useCallback(async () => {
+    setSyncStatus("syncing");
+    try {
+      const res = await fetch("/api/sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          crmRecords: loadCrmRecords(),
+          docs: loadWorkspaceDocs(),
+          plans: loadPillarPlans(),
+          calendarEvents: loadCalendarEvents(),
+          sharedFiles: loadSharedFiles(),
+        }),
+      });
+      const data = await res.json();
+      if (data.migrationRequired) {
+        setSyncStatus("migration-required");
+        return;
+      }
+      setSyncStatus(res.ok ? "synced" : "error");
+    } catch {
+      setSyncStatus("error");
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!isSupabaseConfigured()) return;
+    const supabase = createSupabaseBrowserClient();
+    let mounted = true;
+
+    void supabase.auth.getUser().then(({ data }) => {
+      if (!mounted) return;
+      const email = data.user?.email ?? null;
+      setUserEmail(email);
+      if (email) {
+        void pullFromCloud();
+      }
+    });
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      const email = session?.user?.email ?? null;
+      setUserEmail(email);
+      if (email) {
+        void pullFromCloud();
+      } else {
+        setSyncStatus("local");
+      }
+    });
+
+    return () => {
+      mounted = false;
+      subscription.unsubscribe();
+    };
+  }, [pullFromCloud]);
+
+  const handleSignOut = async () => {
+    if (!isSupabaseConfigured()) return;
+    const supabase = createSupabaseBrowserClient();
+    await supabase.auth.signOut();
+    setUserEmail(null);
+    setSyncStatus("local");
+  };
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -393,7 +513,13 @@ export function WorkspaceClient() {
                     {BRAND.name}
                   </span>
                   <span className="hidden rounded-full bg-[#FF9F0A]/15 px-2.5 py-0.5 text-[11px] font-semibold text-[#FF9F0A] sm:inline-flex">
-                    Local
+                    {userEmail
+                      ? syncStatus === "synced"
+                        ? "Cloud Synced"
+                        : syncStatus === "syncing"
+                        ? "Syncing..."
+                        : "Cloud"
+                      : "Local"}
                   </span>
                 </div>
                 <p className="truncate text-xs text-[var(--text-secondary)] sm:text-sm">
@@ -425,7 +551,7 @@ export function WorkspaceClient() {
                 onClick={() => setSignInOpen(true)}
                 className="h-10 px-4"
               >
-                Sign In / Invite
+                {userEmail ? "Account & MCP" : "Sign In / MCP"}
               </PillButton>
             </div>
           </div>
@@ -517,82 +643,16 @@ export function WorkspaceClient() {
         onSelectUpcoming={setUpcomingModal}
       />
 
-      {/* Sign In & Invite Preview Modal */}
-      <AnimatePresence>
-        {signInOpen && (
-          <div
-            className="fixed inset-0 z-50 flex items-end justify-center p-4 sm:items-center sm:p-6"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="workspace-signin-title"
-          >
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setSignInOpen(false)}
-              className="fixed inset-0 bg-black/45 backdrop-blur-md"
-            />
-            <motion.div
-              initial={{ opacity: 0, y: 20, scale: 0.97 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: 12, scale: 0.97 }}
-              transition={{ type: "spring", stiffness: 360, damping: 30 }}
-              className="relative z-10 w-full max-w-md rounded-[28px] border border-[var(--border-glass)] bg-[var(--bg-surface)] p-6 shadow-[var(--shadow-glass)] sm:p-7"
-            >
-              <div className="flex items-start justify-between gap-4">
-                <div className="flex items-center gap-3">
-                  <span className="inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-[#FF9F0A]/15 text-[#FF9F0A]">
-                    <KeyRound className="h-5 w-5" aria-hidden="true" />
-                  </span>
-                  <div>
-                    <span className="rounded-full bg-[#FF9F0A]/15 px-2.5 py-0.5 text-[11px] font-semibold text-[#FF9F0A] uppercase">
-                      Phase 2 · Cloud Sync
-                    </span>
-                    <h2
-                      id="workspace-signin-title"
-                      className="mt-1 text-lg font-semibold text-[var(--text-primary)]"
-                    >
-                      Sync &amp; Invite Friends
-                    </h2>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setSignInOpen(false)}
-                  aria-label="Close modal"
-                  className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)]"
-                >
-                  <X className="h-4 w-4" aria-hidden="true" />
-                </button>
-              </div>
-
-              <p className="mt-4 text-sm leading-relaxed text-[var(--text-secondary)]">
-                You&apos;re currently using{" "}
-                <strong className="text-[var(--text-primary)]">
-                  Mango People Local Mode
-                </strong>
-                —your Mango Space CRM, Directory, and notes stay saved in this
-                browser automatically.
-              </p>
-              <p className="mt-2 text-sm leading-relaxed text-[var(--text-secondary)]">
-                In Phase 2, connecting Supabase Auth will enable Google/Email
-                sign-in, private friend invite links, and real-time cloud sync.
-              </p>
-
-              <div className="mt-6 flex justify-end">
-                <PillButton
-                  variant="mango"
-                  size="md"
-                  onClick={() => setSignInOpen(false)}
-                >
-                  Continue in Workspace
-                </PillButton>
-              </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
+      <WorkspaceAuthIntegrationsModal
+        open={signInOpen}
+        onClose={() => setSignInOpen(false)}
+        userEmail={userEmail}
+        syncStatus={syncStatus}
+        onSyncCompleted={pullFromCloud}
+        onPullCloud={pullFromCloud}
+        onPushCloud={pushToCloud}
+        onSignOut={handleSignOut}
+      />
     </div>
   );
 }

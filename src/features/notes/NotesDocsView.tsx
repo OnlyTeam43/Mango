@@ -5,16 +5,20 @@ import {
   CheckSquare,
   Code2,
   CornerDownRight,
+  Eye,
   FileText,
   Heading2,
   List,
+  PenLine,
   Pin,
   Plus,
   Search,
   Square,
+  Table2,
   Trash2,
 } from "lucide-react";
 import { GlassCard } from "@/components/ui/GlassCard";
+import { MarkdownPreview } from "@/components/ui/MarkdownPreview";
 import { PillButton } from "@/components/ui/PillButton";
 import { generateId } from "@/lib/utils";
 import type { WorkspaceDoc } from "@/types/workspace";
@@ -40,6 +44,9 @@ export function NotesDocsView({
   >(scopeFolder ?? "all");
   const [activeDocId, setActiveDocId] = useState<string | null>(
     docs[0]?.id ?? null
+  );
+  const [viewMode, setViewMode] = useState<"edit" | "preview" | "split">(
+    "split"
   );
   const [newCheckText, setNewCheckText] = useState("");
   const [tagInput, setTagInput] = useState("");
@@ -335,9 +342,44 @@ export function NotesDocsView({
                     <Code2 className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Code</span>
                   </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      insertSnippet(
+                        "\n| Feature | Option A | Option B |\n| :--- | :--- | :--- |\n| Price | \$49 | \$99 |\n"
+                      )
+                    }
+                    className="inline-flex h-8 items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                  >
+                    <Table2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Table</span>
+                  </button>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="inline-flex rounded-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-0.5 text-[11px]">
+                    {(
+                      [
+                        { id: "edit", label: "Edit", Icon: PenLine },
+                        { id: "split", label: "Split", Icon: FileText },
+                        { id: "preview", label: "Rich", Icon: Eye },
+                      ] as const
+                    ).map(({ id, label, Icon }) => (
+                      <button
+                        key={id}
+                        type="button"
+                        onClick={() => setViewMode(id)}
+                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-medium transition ${
+                          viewMode === id
+                            ? "bg-[#1D1D1F] text-[#F5F5F7] dark:bg-[#F5F5F7] dark:text-[#0B0B0F]"
+                            : "text-[var(--text-secondary)]"
+                        }`}
+                      >
+                        <Icon className="h-3 w-3" aria-hidden="true" />
+                        <span>{label}</span>
+                      </button>
+                    ))}
+                  </div>
                   <span className="tabular-nums text-xs text-[var(--text-secondary)]">
                     {wordCount} words
                   </span>
@@ -367,22 +409,35 @@ export function NotesDocsView({
                 </div>
               </div>
 
-              {/* Boxed Title + Body */}
+              {/* Boxed Title + Body / Rich Table & Image Viewer */}
               <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-4 sm:p-5">
                 <input
                   value={activeDoc.title}
                   onChange={(e) =>
                     updateDoc({ title: e.target.value || "Untitled" })
                   }
-                  className="w-full min-w-0 bg-transparent text-xl font-semibold tracking-tight text-[var(--text-primary)] focus:outline-none sm:text-2xl"
+                  className="w-full min-w-0 border-b border-[var(--border-subtle)] bg-transparent pb-3 text-xl font-semibold tracking-tight text-[var(--text-primary)] focus:outline-none sm:text-2xl"
                 />
-                <textarea
-                  rows={12}
-                  value={activeDoc.content}
-                  onChange={(e) => updateDoc({ content: e.target.value })}
-                  placeholder="Write project plans, meeting notes, or YouTube scripts..."
-                  className="mt-3 min-h-[260px] w-full min-w-0 resize-y overflow-x-hidden whitespace-pre-wrap break-words bg-transparent text-sm leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] focus:outline-none sm:min-h-[320px]"
-                />
+                <div
+                  className={`mt-4 grid gap-4 ${
+                    viewMode === "split" ? "grid-cols-1 xl:grid-cols-2" : "grid-cols-1"
+                  }`}
+                >
+                  {viewMode !== "preview" && (
+                    <textarea
+                      rows={12}
+                      value={activeDoc.content}
+                      onChange={(e) => updateDoc({ content: e.target.value })}
+                      placeholder="Write project plans, Markdown tables, image embeds ![alt](https://...), or YouTube scripts..."
+                      className="min-h-[260px] w-full min-w-0 resize-y overflow-x-hidden whitespace-pre-wrap break-words rounded-xl bg-transparent text-sm leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] focus:outline-none sm:min-h-[320px]"
+                    />
+                  )}
+                  {viewMode !== "edit" && (
+                    <div className="min-h-[260px] min-w-0 overflow-x-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]/50 p-3.5 sm:min-h-[320px]">
+                      <MarkdownPreview markdown={activeDoc.content} />
+                    </div>
+                  )}
+                </div>
               </div>
 
               {/* Interactive Document Checklist */}

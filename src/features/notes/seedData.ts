@@ -11,7 +11,7 @@ export const STARTER_DOCS: WorkspaceDoc[] = [
     folder: "general",
     title: "Mango People Operating Playbook",
     content:
-      "# How We Build & Grow\n\nKeep daily priorities in Home Bento, track long-term Empire partnerships and short-term Cashflow sprints in Mango Space, and document playbooks here.\n\n## Weekly Rhythm\n- Monday: Pick 3 high-leverage outreach targets\n- Wednesday: Ship vibecoding / video deliverables\n- Friday: Review funnel conversions & channel scripts",
+      "# How We Build & Grow\n\nKeep daily priorities in Home Bento, track long-term Empire partnerships and short-term Cashflow sprints in Mango Space, and push AI research tables straight here via MCP.\n\n| Channel | Focus | Outcome |\n| :--- | :--- | :--- |\n| Mango Space · Empire | Builders & Real Estate | Joint Ventures |\n| Mango Space · Freedom | Vibecoding & YouTube | Fast Cashflow |\n| MCP Sync | Claude / ChatGPT / n8n | Zero copy-paste |\n\n## Weekly Rhythm\n- Monday: Pick 3 high-leverage outreach targets\n- Wednesday: Ship vibecoding / video deliverables\n- Friday: Review funnel conversions & channel scripts",
     checklist: [
       { id: "chk-1", text: "Update weekly outreach list", done: true },
       { id: "chk-2", text: "Outline next YouTube script", done: false },
