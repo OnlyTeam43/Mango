@@ -113,6 +113,34 @@ export function WorkspaceAuthIntegrationsModal({
     }
   };
 
+  const handleGoogleSignIn = async () => {
+    if (!isSupabaseConfigured()) {
+      setAuthError("Supabase environment variables are not configured.");
+      return;
+    }
+    setAuthLoading(true);
+    setAuthError(null);
+    setAuthMessage(null);
+
+    try {
+      const supabase = createSupabaseBrowserClient();
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: {
+          redirectTo: `${origin}/auth/callback?next=/workspace`,
+        },
+      });
+      if (error) throw error;
+    } catch (err) {
+      setAuthError(
+        err instanceof Error
+          ? err.message
+          : "Google sign-in failed. Enable Google provider in Supabase Auth."
+      );
+      setAuthLoading(false);
+    }
+  };
+
   const handleAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!isSupabaseConfigured()) {
@@ -343,82 +371,121 @@ export function WorkspaceAuthIntegrationsModal({
                     </div>
                   </div>
                 ) : (
-                  <form onSubmit={handleAuthSubmit} className="space-y-3">
-                    <div className="flex gap-1.5">
-                      {(
-                        [
-                          { id: "signin", label: "Sign In" },
-                          { id: "signup", label: "Create Account" },
-                          { id: "magic", label: "Magic Link" },
-                        ] as const
-                      ).map((m) => (
-                        <button
-                          key={m.id}
-                          type="button"
-                          onClick={() => setAuthMode(m.id)}
-                          className={`rounded-full px-3 py-1 text-xs font-medium transition ${
-                            authMode === m.id
-                              ? "bg-[#FF9F0A]/15 text-[#FF9F0A]"
-                              : "text-[var(--text-secondary)]"
-                          }`}
-                        >
-                          {m.label}
-                        </button>
-                      ))}
+                  <div className="space-y-4">
+                    <button
+                      type="button"
+                      disabled={authLoading}
+                      onClick={() => void handleGoogleSignIn()}
+                      className="flex h-11 w-full items-center justify-center gap-2.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-4 text-sm font-semibold text-[var(--text-primary)] shadow-xs transition hover:border-[var(--border-strong)] disabled:opacity-60"
+                    >
+                      <svg
+                        className="h-4 w-4 shrink-0"
+                        viewBox="0 0 24 24"
+                        aria-hidden="true"
+                      >
+                        <path
+                          fill="#4285F4"
+                          d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
+                        />
+                        <path
+                          fill="#34A853"
+                          d="M12 24c3.3 0 6.08-1.09 8.1-2.96l-3.88-3.05c-1.09.73-2.48 1.16-4.22 1.16-3.24 0-5.99-2.19-6.97-5.13H1.03v3.14C3.04 21.14 7.21 24 12 24Z"
+                        />
+                        <path
+                          fill="#FBBC05"
+                          d="M5.03 14.02A7.18 7.18 0 0 1 4.65 12c0-.7.13-1.38.38-2.02V6.84H1.03A11.98 11.98 0 0 0 0 12c0 1.94.46 3.77 1.03 5.16l4-3.14Z"
+                        />
+                        <path
+                          fill="#EA4335"
+                          d="M12 4.85c1.8 0 3.41.62 4.68 1.83l3.51-3.51C18.07 1.19 15.3 0 12 0 7.21 0 3.04 2.86 1.03 6.84l4 3.14c.98-2.94 3.73-5.13 6.97-5.13Z"
+                        />
+                      </svg>
+                      <span>Continue with Google</span>
+                    </button>
+
+                    <div className="flex items-center gap-3 text-[11px] text-[var(--text-secondary)]">
+                      <span className="h-px flex-1 bg-[var(--border-subtle)]" />
+                      <span>or with email</span>
+                      <span className="h-px flex-1 bg-[var(--border-subtle)]" />
                     </div>
 
-                    <input
-                      type="email"
-                      required
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder="you@domain.com"
-                      className="h-10 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 text-sm text-[var(--text-primary)] focus:border-[#FF9F0A] focus:outline-none"
-                    />
+                    <form onSubmit={handleAuthSubmit} className="space-y-3">
+                      <div className="flex gap-1.5">
+                        {(
+                          [
+                            { id: "signin", label: "Sign In" },
+                            { id: "signup", label: "Create Account" },
+                            { id: "magic", label: "Magic Link" },
+                          ] as const
+                        ).map((m) => (
+                          <button
+                            key={m.id}
+                            type="button"
+                            onClick={() => setAuthMode(m.id)}
+                            className={`rounded-full px-3 py-1 text-xs font-medium transition ${
+                              authMode === m.id
+                                ? "bg-[#FF9F0A]/15 text-[#FF9F0A]"
+                                : "text-[var(--text-secondary)]"
+                            }`}
+                          >
+                            {m.label}
+                          </button>
+                        ))}
+                      </div>
 
-                    {authMode !== "magic" && (
                       <input
-                        type="password"
+                        type="email"
                         required
-                        minLength={6}
-                        value={password}
-                        onChange={(e) => setPassword(e.target.value)}
-                        placeholder="Password (min 6 chars)"
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        placeholder="you@domain.com"
                         className="h-10 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 text-sm text-[var(--text-primary)] focus:border-[#FF9F0A] focus:outline-none"
                       />
-                    )}
 
-                    {authError && (
-                      <p className="rounded-xl bg-[#FF375F]/10 px-3 py-2 text-xs text-[#FF375F]">
-                        {authError}
-                      </p>
-                    )}
-                    {authMessage && (
-                      <p className="rounded-xl bg-[#30D158]/15 px-3 py-2 text-xs text-[#248A3D] dark:text-[#30D158]">
-                        {authMessage}
-                      </p>
-                    )}
+                      {authMode !== "magic" && (
+                        <input
+                          type="password"
+                          required
+                          minLength={6}
+                          value={password}
+                          onChange={(e) => setPassword(e.target.value)}
+                          placeholder="Password (min 6 chars)"
+                          className="h-10 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 text-sm text-[var(--text-primary)] focus:border-[#FF9F0A] focus:outline-none"
+                        />
+                      )}
 
-                    <div className="flex items-center justify-between pt-1">
-                      <span className="text-xs text-[var(--text-secondary)]">
-                        Anonymous Local Mode always works without sign-in.
-                      </span>
-                      <PillButton
-                        type="submit"
-                        variant="mango"
-                        size="sm"
-                        disabled={authLoading}
-                      >
-                        {authLoading
-                          ? "Working..."
-                          : authMode === "magic"
-                          ? "Send Link"
-                          : authMode === "signup"
-                          ? "Create Account"
-                          : "Sign In"}
-                      </PillButton>
-                    </div>
-                  </form>
+                      {authError && (
+                        <p className="rounded-xl bg-[#FF375F]/10 px-3 py-2 text-xs text-[#FF375F]">
+                          {authError}
+                        </p>
+                      )}
+                      {authMessage && (
+                        <p className="rounded-xl bg-[#30D158]/15 px-3 py-2 text-xs text-[#248A3D] dark:text-[#30D158]">
+                          {authMessage}
+                        </p>
+                      )}
+
+                      <div className="flex items-center justify-between pt-1">
+                        <span className="text-xs text-[var(--text-secondary)]">
+                          Anonymous Local Mode always works without sign-in.
+                        </span>
+                        <PillButton
+                          type="submit"
+                          variant="mango"
+                          size="sm"
+                          disabled={authLoading}
+                        >
+                          {authLoading
+                            ? "Working..."
+                            : authMode === "magic"
+                            ? "Send Link"
+                            : authMode === "signup"
+                            ? "Create Account"
+                            : "Sign In"}
+                        </PillButton>
+                      </div>
+                    </form>
+                  </div>
                 )}
               </div>
             ) : (

@@ -11,6 +11,11 @@ import {
 
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url);
+  const forwardedHost = request.headers.get("x-forwarded-host");
+  const baseOrigin =
+    forwardedHost && !origin.includes("localhost")
+      ? `https://${forwardedHost}`
+      : origin;
   const code = searchParams.get("code");
   const rawNext = searchParams.get("next") ?? "/workspace";
   const nextPath =
@@ -19,7 +24,7 @@ export async function GET(request: Request) {
       : "/workspace";
 
   if (!code || !isSupabaseServerConfigured()) {
-    return NextResponse.redirect(new URL(nextPath, origin));
+    return NextResponse.redirect(new URL(nextPath, baseOrigin));
   }
 
   try {
@@ -33,5 +38,5 @@ export async function GET(request: Request) {
     // Fall through to workspace redirect
   }
 
-  return NextResponse.redirect(new URL(nextPath, origin));
+  return NextResponse.redirect(new URL(nextPath, baseOrigin));
 }
