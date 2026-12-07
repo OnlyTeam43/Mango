@@ -86,6 +86,12 @@ export const CreateLeadArgs = z.object({
     .default("lead"),
   priority: z.enum(["low", "medium", "high"]).default("medium"),
   estimatedValue: z.string().max(80).default(""),
+  dealValueNumeric: z.number().min(0).default(0),
+  probability: z.number().int().min(0).max(100).default(25),
+  propertyType: z.string().max(80).default("Land & Plots"),
+  whatsappNumber: z.string().max(60).default(""),
+  siteVisitDate: z.string().max(32).default(""),
+  assignedTo: z.string().max(120).default("Owner"),
   followUpDate: z.string().max(40).default(""),
   audienceSegment: z.string().max(240).default(""),
   painPoints: z.string().max(2000).default(""),
@@ -94,6 +100,20 @@ export const CreateLeadArgs = z.object({
   notes: z.string().max(4000).default(""),
   tags: z.array(z.string().max(40)).default([]),
   source: z.enum(["mcp", "n8n", "slack"]).default("mcp"),
+});
+
+export const LogOutreachArgs = z.object({
+  recordId: z.string().max(120).optional(),
+  leadName: z.string().max(160).optional(),
+  channel: z
+    .enum(["note", "call", "email", "dm", "whatsapp", "meeting"])
+    .default("whatsapp"),
+  note: z.string().trim().min(1).max(1000),
+});
+
+export const EnrichLeadArgs = z.object({
+  rawText: z.string().trim().min(4).max(6000),
+  folder: z.enum(["empire", "cashflow"]).default("empire"),
 });
 
 export const ListLeadsArgs = z.object({
@@ -191,6 +211,12 @@ export const MANGO_MCP_TOOLS = [
         },
         priority: { type: "string", enum: ["low", "medium", "high"] },
         estimatedValue: { type: "string" },
+        dealValueNumeric: { type: "number" },
+        probability: { type: "number" },
+        propertyType: { type: "string" },
+        whatsappNumber: { type: "string" },
+        siteVisitDate: { type: "string" },
+        assignedTo: { type: "string" },
         audienceSegment: { type: "string" },
         painPoints: { type: "string" },
         pitchAngle: { type: "string" },
@@ -199,6 +225,37 @@ export const MANGO_MCP_TOOLS = [
         tags: { type: "array", items: { type: "string" } },
       },
       required: ["name"],
+    },
+  },
+  {
+    name: "mango_log_outreach",
+    description:
+      "Log a WhatsApp, email, call, or meeting outreach update onto an existing Mango CRM lead.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        recordId: { type: "string" },
+        leadName: { type: "string" },
+        channel: {
+          type: "string",
+          enum: ["note", "call", "email", "dm", "whatsapp", "meeting"],
+        },
+        note: { type: "string" },
+      },
+      required: ["note"],
+    },
+  },
+  {
+    name: "mango_enrich_and_import_lead",
+    description:
+      "Extract Real Estate / Builder / Investor lead fields from raw research text and insert straight into Mango Space CRM.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        rawText: { type: "string" },
+        folder: { type: "string", enum: ["empire", "cashflow"] },
+      },
+      required: ["rawText"],
     },
   },
   {
@@ -561,6 +618,92 @@ export async function executeMangoTool(
       ok: true,
       data: { id: clientId, date: eventDate, title: arg.title },
       text: `Scheduled "${arg.title}" on ${eventDate} at ${arg.time}.`,
+    };
+  }
+
+  if (toolName === "mango_log_outreach") {
+    const parsed = LogOutreachArgs.safeParse(rawArgs ?? {});
+    if (!parsed.success) {
+      return { ok: false, text: `Invalid arguments: ${parsed.error.message}` };
+    }
+    const arg = parsed.data;
+    const { data: rows } = await admin
+      .from("mango_crm_leads")
+      .select("client_id, name, interactions")
+      .eq("owner_id", ownerId)
+      .limit(40);
+
+    const match = (rows ?? []).find((r) =>
+      arg.recordId
+        ? r.client_id === arg.recordId
+        : arg.leadName
+        ? r.name.toLowerCase().includes(arg.leadName.toLowerCase())
+        : false
+    );
+
+    if (!match) {
+      return { ok: false, text: "Matching CRM lead not found." };
+    }
+
+    const nextInteractions = [
+      {
+        id: generateId("int"),
+        channel: arg.channel,
+        note: arg.note,
+        createdAt: new Date().toISOString(),
+      },
+      ...(Array.isArray(match.interactions) ? match.interactions : []),
+    ];
+
+    const { error } = await admin
+      .from("mango_crm_leads")
+      .update({ interactions: nextInteractions })
+      .eq("owner_id", ownerId)
+      .eq("client_id", match.client_id);
+
+    if (error) return { ok: false, text: `Database error: ${error.message}` };
+
+    return {
+      ok: true,
+      data: { id: match.client_id, name: match.name, channel: arg.channel },
+      text: `Logged ${arg.channel} outreach on "${match.name}".`,
+    };
+  }
+
+  if (toolName === "mango_enrich_and_import_lead") {
+    const parsed = EnrichLeadArgs.safeParse(rawArgs ?? {});
+    if (!parsed.success) {
+      return { ok: false, text: `Invalid arguments: ${parsed.error.message}` };
+    }
+    const { rawText, folder } = parsed.data;
+    const emailMatch = rawText.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/);
+    const phoneMatch = rawText.match(/(?:\+?\d{1,3}[\s-]?)?\d{5}[\s-]?\d{5}/);
+    const nameGuess =
+      rawText.split(/[-–—,|(\n]/)[0]?.trim().slice(0, 60) || "Enriched Lead";
+    const clientId = generateId("crm");
+
+    const { error } = await admin.from("mango_crm_leads").insert({
+      owner_id: ownerId,
+      client_id: clientId,
+      folder,
+      track: folder === "empire" ? "Builders & Owners" : "Web App / Vibecoding",
+      kind: "contact",
+      name: nameGuess,
+      stage: "researching",
+      priority: "medium",
+      email: emailMatch ? emailMatch[0] : "",
+      phone: phoneMatch ? phoneMatch[0] : "",
+      notes: rawText,
+      tags: ["MCP Enriched"],
+      source: "mcp",
+    });
+
+    if (error) return { ok: false, text: `Database error: ${error.message}` };
+
+    return {
+      ok: true,
+      data: { id: clientId, name: nameGuess, folder },
+      text: `Enriched and imported "${nameGuess}" (${clientId}) into Mango CRM.`,
     };
   }
 

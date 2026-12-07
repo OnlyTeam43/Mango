@@ -9,6 +9,7 @@ import {
   ExternalLink,
   Mail,
   MapPin,
+  MessageCircle,
   Pencil,
   Phone,
   Pin,
@@ -18,7 +19,12 @@ import {
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import type { CrmInteraction, CrmRecord, CrmStage } from "@/types/workspace";
-import { CRM_STAGES, getFolderMeta, getStageMeta } from "./constants";
+import {
+  CRM_STAGES,
+  formatInrCompact,
+  getFolderMeta,
+  getStageMeta,
+} from "./constants";
 
 interface CrmInspectorPanelProps {
   record: CrmRecord | null;
@@ -131,20 +137,52 @@ export function CrmInspectorPanel({
 
           <div>
             <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
-              Value / Goal
+              Value / Forecast
             </p>
             <p className="mt-1 truncate font-semibold text-[var(--text-primary)]">
-              {record.estimatedValue || "—"}
+              {record.dealValueNumeric > 0
+                ? `${formatInrCompact(record.dealValueNumeric)} · ${record.probability}%`
+                : record.estimatedValue || "—"}
             </p>
           </div>
 
-          {record.followUpDate && (
-            <div className="col-span-2 flex items-center gap-1.5 text-xs text-[var(--text-secondary)]">
-              <Calendar className="h-3.5 w-3.5 text-[#FF9F0A]" aria-hidden="true" />
-              <span>Follow-up:</span>
-              <span className="tabular-nums font-medium text-[var(--text-primary)]">
-                {record.followUpDate}
+          <div className="col-span-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[var(--text-secondary)]">
+            <span>
+              Property:{" "}
+              <strong className="text-[var(--text-primary)]">
+                {record.propertyType || "Real Estate"}
+              </strong>
+            </span>
+            {record.assignedTo && (
+              <span>
+                Owner:{" "}
+                <strong className="text-[var(--text-primary)]">
+                  {record.assignedTo}
+                </strong>
               </span>
+            )}
+          </div>
+
+          {(record.followUpDate || record.siteVisitDate) && (
+            <div className="col-span-2 flex flex-wrap items-center gap-3 text-xs text-[var(--text-secondary)]">
+              {record.followUpDate && (
+                <span className="inline-flex items-center gap-1">
+                  <Calendar className="h-3.5 w-3.5 text-[#FF9F0A]" aria-hidden="true" />
+                  <span>Follow-up:</span>
+                  <span className="tabular-nums font-medium text-[var(--text-primary)]">
+                    {record.followUpDate}
+                  </span>
+                </span>
+              )}
+              {record.siteVisitDate && (
+                <span className="inline-flex items-center gap-1">
+                  <MapPin className="h-3.5 w-3.5 text-[#30D158]" aria-hidden="true" />
+                  <span>Site Visit:</span>
+                  <span className="tabular-nums font-medium text-[var(--text-primary)]">
+                    {record.siteVisitDate}
+                  </span>
+                </span>
+              )}
             </div>
           )}
         </div>
@@ -250,8 +288,46 @@ export function CrmInspectorPanel({
           </div>
         )}
 
-        {/* Notes & Activity */}
+        {/* Quick Outreach + Notes & Activity */}
         <div className="space-y-3 py-3.5 text-xs">
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                const digits = (record.whatsappNumber || record.phone).replace(/[^\d]/g, "");
+                const msg = encodeURIComponent(
+                  `Hi ${record.name}, quick follow-up from Mango People regarding ${record.company || record.track}.`
+                );
+                window.open(
+                  digits ? `https://wa.me/${digits}?text=${msg}` : `https://wa.me/?text=${msg}`,
+                  "_blank",
+                  "noopener,noreferrer"
+                );
+                onAddInteraction(record.id, "whatsapp", "Opened quick WhatsApp outreach");
+              }}
+              className="inline-flex h-8 flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#25D366]/15 px-2.5 text-xs font-semibold text-[#128C7E] dark:text-[#25D366]"
+            >
+              <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>WhatsApp</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const sub = encodeURIComponent(`Following up — ${record.company || record.name}`);
+                window.open(
+                  `mailto:${encodeURIComponent(record.email || "")}?subject=${sub}`,
+                  "_blank",
+                  "noopener,noreferrer"
+                );
+                onAddInteraction(record.id, "email", "Opened quick Email outreach");
+              }}
+              className="inline-flex h-8 flex-1 items-center justify-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 text-xs font-medium text-[var(--text-primary)]"
+            >
+              <Mail className="h-3.5 w-3.5 text-[#FF9F0A]" aria-hidden="true" />
+              <span>Email</span>
+            </button>
+          </div>
+
           {record.notes && (
             <p className="leading-relaxed text-[var(--text-secondary)]">
               <strong className="text-[var(--text-primary)]">Notes:</strong>{" "}
@@ -269,6 +345,7 @@ export function CrmInspectorPanel({
               className="h-8 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 text-xs text-[var(--text-primary)]"
             >
               <option value="note">Note</option>
+              <option value="whatsapp">WhatsApp</option>
               <option value="call">Call</option>
               <option value="dm">DM</option>
               <option value="email">Email</option>

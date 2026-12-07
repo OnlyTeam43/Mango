@@ -14,7 +14,13 @@ import {
   type CrmStage,
   type FocusTaskPriority,
 } from "@/types/workspace";
-import { CRM_FOLDERS, CRM_KINDS, CRM_STAGES } from "./constants";
+import {
+  CRM_FOLDERS,
+  CRM_KINDS,
+  CRM_PROPERTY_TYPES,
+  CRM_STAGES,
+  getStageMeta,
+} from "./constants";
 
 interface CrmRecordModalProps {
   open: boolean;
@@ -53,8 +59,23 @@ function CrmRecordForm({
   const [estimatedValue, setEstimatedValue] = useState(
     editingRecord?.estimatedValue ?? ""
   );
+  const [dealValueNumeric, setDealValueNumeric] = useState<string>(
+    editingRecord?.dealValueNumeric ? String(editingRecord.dealValueNumeric) : ""
+  );
+  const [probability, setProbability] = useState<number>(
+    editingRecord?.probability ?? getStageMeta(editingRecord?.stage ?? "lead").defaultProbability
+  );
+  const [propertyType, setPropertyType] = useState<string>(
+    editingRecord?.propertyType ?? CRM_PROPERTY_TYPES[0]
+  );
   const [followUpDate, setFollowUpDate] = useState(
     editingRecord?.followUpDate ?? ""
+  );
+  const [siteVisitDate, setSiteVisitDate] = useState(
+    editingRecord?.siteVisitDate ?? ""
+  );
+  const [assignedTo, setAssignedTo] = useState(
+    editingRecord?.assignedTo ?? "Owner"
   );
 
   // Target Audience & Contact
@@ -68,6 +89,9 @@ function CrmRecordForm({
   const [pitchAngle, setPitchAngle] = useState(editingRecord?.pitchAngle ?? "");
   const [email, setEmail] = useState(editingRecord?.email ?? "");
   const [phone, setPhone] = useState(editingRecord?.phone ?? "");
+  const [whatsappNumber, setWhatsappNumber] = useState(
+    editingRecord?.whatsappNumber ?? ""
+  );
   const [website, setWebsite] = useState(editingRecord?.website ?? "");
   const [socialHandle, setSocialHandle] = useState(
     editingRecord?.socialHandle ?? ""
@@ -136,6 +160,7 @@ function CrmRecordForm({
       .filter(Boolean)
       .slice(0, 8);
 
+    const numericVal = Math.max(0, Number(dealValueNumeric.replace(/[^\d]/g, "")) || 0);
     const candidate = {
       id: editingRecord?.id ?? generateId("crm"),
       folder,
@@ -147,7 +172,13 @@ function CrmRecordForm({
       stage,
       priority,
       estimatedValue: estimatedValue.trim(),
+      dealValueNumeric: numericVal,
+      probability: Math.min(100, Math.max(0, Number(probability) || 0)),
+      propertyType: propertyType.trim() || "Land & Plots",
       followUpDate: followUpDate.trim(),
+      siteVisitDate: siteVisitDate.trim(),
+      expectedCloseDate: editingRecord?.expectedCloseDate ?? "",
+      assignedTo: assignedTo.trim() || "Owner",
       audienceSegment: audienceSegment.trim(),
       industry: industry.trim(),
       persona: persona.trim(),
@@ -156,6 +187,8 @@ function CrmRecordForm({
       pitchAngle: pitchAngle.trim(),
       email: email.trim(),
       phone: phone.trim(),
+      whatsappNumber:
+        whatsappNumber.trim() || phone.replace(/[^\d]/g, ""),
       website: website.trim(),
       socialHandle: socialHandle.trim(),
       notes: notes.trim(),
@@ -369,7 +402,11 @@ function CrmRecordForm({
                   </label>
                   <select
                     value={stage}
-                    onChange={(e) => setStage(e.target.value as CrmStage)}
+                    onChange={(e) => {
+                      const nextStage = e.target.value as CrmStage;
+                      setStage(nextStage);
+                      setProbability(getStageMeta(nextStage).defaultProbability);
+                    }}
                     className="mt-1.5 w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-4 py-2.5 text-sm text-[var(--text-primary)]"
                   >
                     {CRM_STAGES.map((s) => (
@@ -397,18 +434,77 @@ function CrmRecordForm({
                 </div>
               </div>
 
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div>
+                  <label className="block text-xs font-medium text-[var(--text-secondary)]">
+                    Property / Vertical Type
+                  </label>
+                  <select
+                    value={propertyType}
+                    onChange={(e) => setPropertyType(e.target.value)}
+                    className="mt-1.5 w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-4 py-2.5 text-sm text-[var(--text-primary)]"
+                  >
+                    {CRM_PROPERTY_TYPES.map((pt) => (
+                      <option key={pt} value={pt}>
+                        {pt}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-[var(--text-secondary)]">
+                    Deal Value (INR ₹)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={dealValueNumeric}
+                    onChange={(e) => setDealValueNumeric(e.target.value)}
+                    placeholder="e.g. 25000000"
+                    className="mt-1.5 w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-4 py-2.5 text-sm text-[var(--text-primary)]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-[var(--text-secondary)]">
+                    Win Probability (%)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={100}
+                    value={probability}
+                    onChange={(e) => setProbability(Number(e.target.value) || 0)}
+                    className="mt-1.5 w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-4 py-2.5 text-sm text-[var(--text-primary)]"
+                  />
+                </div>
+              </div>
+
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label className="block text-xs font-medium text-[var(--text-secondary)]">
-                    Estimated Value / Goal
+                    Display Value Label
                   </label>
                   <input
                     value={estimatedValue}
                     onChange={(e) => setEstimatedValue(e.target.value)}
-                    placeholder="e.g. $1,500 or Long-term JV"
+                    placeholder="e.g. ₹2.5 Cr JV or ₹1.5L Retainer"
                     className="mt-1.5 w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-4 py-2.5 text-sm text-[var(--text-primary)]"
                   />
                 </div>
+                <div>
+                  <label className="block text-xs font-medium text-[var(--text-secondary)]">
+                    Assigned Owner / Broker
+                  </label>
+                  <input
+                    value={assignedTo}
+                    onChange={(e) => setAssignedTo(e.target.value)}
+                    placeholder="Owner or team member"
+                    className="mt-1.5 w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-4 py-2.5 text-sm text-[var(--text-primary)]"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <div>
                   <label className="block text-xs font-medium text-[var(--text-secondary)]">
                     Next Follow-Up Date
@@ -417,7 +513,29 @@ function CrmRecordForm({
                     type="date"
                     value={followUpDate}
                     onChange={(e) => setFollowUpDate(e.target.value)}
-                    className="mt-1.5 w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-4 py-2.5 text-sm text-[var(--text-primary)]"
+                    className="mt-1.5 w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2.5 text-sm text-[var(--text-primary)]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-[var(--text-secondary)]">
+                    Site Visit Date
+                  </label>
+                  <input
+                    type="date"
+                    value={siteVisitDate}
+                    onChange={(e) => setSiteVisitDate(e.target.value)}
+                    className="mt-1.5 w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2.5 text-sm text-[var(--text-primary)]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-[var(--text-secondary)]">
+                    WhatsApp Number
+                  </label>
+                  <input
+                    value={whatsappNumber}
+                    onChange={(e) => setWhatsappNumber(e.target.value)}
+                    placeholder="9198..."
+                    className="mt-1.5 w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2.5 text-sm text-[var(--text-primary)]"
                   />
                 </div>
               </div>

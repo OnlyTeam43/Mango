@@ -197,7 +197,7 @@ export const CrmInteractionSchema = z.object({
   id: z.string().min(1),
   note: z.string().min(1).max(1000),
   channel: z
-    .enum(["note", "call", "email", "dm", "meeting"])
+    .enum(["note", "call", "email", "dm", "whatsapp", "meeting"])
     .default("note"),
   createdAt: z.string().datetime(),
 });
@@ -214,7 +214,13 @@ export const CrmRecordSchema = z.object({
   stage: CrmStageSchema.default("lead"),
   priority: FocusTaskPrioritySchema.default("medium"),
   estimatedValue: z.string().max(60).default(""),
+  dealValueNumeric: z.number().min(0).default(0),
+  probability: z.number().int().min(0).max(100).default(25),
+  propertyType: z.string().max(80).default("Land & Plots"),
   followUpDate: z.string().max(32).default(""),
+  expectedCloseDate: z.string().max(32).default(""),
+  siteVisitDate: z.string().max(32).default(""),
+  assignedTo: z.string().max(120).default(""),
   // Target Audience & ICP
   audienceSegment: z.string().max(160).default(""),
   industry: z.string().max(100).default(""),
@@ -225,6 +231,7 @@ export const CrmRecordSchema = z.object({
   // Contact info
   email: z.string().max(160).default(""),
   phone: z.string().max(60).default(""),
+  whatsappNumber: z.string().max(60).default(""),
   website: z.string().max(240).default(""),
   socialHandle: z.string().max(160).default(""),
   // Notes, interactions & custom fields
@@ -237,6 +244,43 @@ export const CrmRecordSchema = z.object({
   updatedAt: z.string().datetime(),
 });
 export type CrmRecord = z.infer<typeof CrmRecordSchema>;
+
+export const CrmTeamRoleSchema = z.enum([
+  "owner",
+  "admin",
+  "broker",
+  "analyst",
+  "viewer",
+]);
+export type CrmTeamRole = z.infer<typeof CrmTeamRoleSchema>;
+
+export const CrmTeamMemberSchema = z.object({
+  id: z.string().min(1),
+  memberEmail: z.string().email(),
+  memberName: z.string().max(120).default(""),
+  role: CrmTeamRoleSchema.default("broker"),
+  status: z.enum(["active", "invited"]).default("invited"),
+  createdAt: z.string().datetime(),
+});
+export type CrmTeamMember = z.infer<typeof CrmTeamMemberSchema>;
+
+export const CrmAutomationRuleSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1).max(120),
+  triggerEvent: z.enum(["lead_created", "stage_changed", "followup_due"]),
+  triggerValue: z.string().max(80).default(""),
+  actionType: z.enum([
+    "schedule_followup",
+    "tag_vip",
+    "log_reminder",
+    "notify_team",
+  ]),
+  actionValue: z.string().max(120).default(""),
+  enabled: z.boolean().default(true),
+  runsCount: z.number().int().min(0).default(0),
+  createdAt: z.string().datetime(),
+});
+export type CrmAutomationRule = z.infer<typeof CrmAutomationRuleSchema>;
 
 export const PillarPlanSchema = z.object({
   id: z.string().min(1),

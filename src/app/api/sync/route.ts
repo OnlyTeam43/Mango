@@ -11,7 +11,9 @@ import {
 } from "@/lib/supabase/server";
 import {
   CalendarEventSchema,
+  CrmAutomationRuleSchema,
   CrmRecordSchema,
+  CrmTeamMemberSchema,
   PillarPlanSchema,
   SharedFileItemSchema,
   WorkspaceDocSchema,
@@ -23,6 +25,8 @@ const SyncPayloadSchema = z.object({
   plans: z.array(PillarPlanSchema).optional(),
   calendarEvents: z.array(CalendarEventSchema).optional(),
   sharedFiles: z.array(SharedFileItemSchema).optional(),
+  teamMembers: z.array(CrmTeamMemberSchema).optional(),
+  automations: z.array(CrmAutomationRuleSchema).optional(),
 });
 
 function isMissingRelationError(err: { code?: string; message?: string } | null) {
@@ -55,33 +59,44 @@ export async function GET() {
     await ensureUserProfile(createSupabaseAdminClient(), user);
   }
 
-  const [crmRes, docsRes, plansRes, calRes, filesRes] = await Promise.all([
-    supabase
-      .from("mango_crm_leads")
-      .select("*")
-      .eq("owner_id", user.id)
-      .order("updated_at", { ascending: false }),
-    supabase
-      .from("mango_notes_docs")
-      .select("*")
-      .eq("owner_id", user.id)
-      .order("updated_at", { ascending: false }),
-    supabase
-      .from("mango_pillar_plans")
-      .select("*")
-      .eq("owner_id", user.id)
-      .order("updated_at", { ascending: false }),
-    supabase
-      .from("mango_calendar_events")
-      .select("*")
-      .eq("owner_id", user.id)
-      .order("event_date", { ascending: true }),
-    supabase
-      .from("mango_shared_files")
-      .select("*")
-      .eq("owner_id", user.id)
-      .order("created_at", { ascending: false }),
-  ]);
+  const [crmRes, docsRes, plansRes, calRes, filesRes, teamRes, autoRes] =
+    await Promise.all([
+      supabase
+        .from("mango_crm_leads")
+        .select("*")
+        .eq("owner_id", user.id)
+        .order("updated_at", { ascending: false }),
+      supabase
+        .from("mango_notes_docs")
+        .select("*")
+        .eq("owner_id", user.id)
+        .order("updated_at", { ascending: false }),
+      supabase
+        .from("mango_pillar_plans")
+        .select("*")
+        .eq("owner_id", user.id)
+        .order("updated_at", { ascending: false }),
+      supabase
+        .from("mango_calendar_events")
+        .select("*")
+        .eq("owner_id", user.id)
+        .order("event_date", { ascending: true }),
+      supabase
+        .from("mango_shared_files")
+        .select("*")
+        .eq("owner_id", user.id)
+        .order("created_at", { ascending: false }),
+      supabase
+        .from("crm_team_members")
+        .select("*")
+        .eq("owner_id", user.id)
+        .order("created_at", { ascending: true }),
+      supabase
+        .from("crm_automations")
+        .select("*")
+        .eq("owner_id", user.id)
+        .order("created_at", { ascending: false }),
+    ]);
 
   if (
     isMissingRelationError(crmRes.error) ||
@@ -108,7 +123,13 @@ export async function GET() {
     stage: row.stage,
     priority: row.priority,
     estimatedValue: row.estimated_value ?? "",
+    dealValueNumeric: Number(row.deal_value_numeric ?? 0) || 0,
+    probability: Number(row.probability ?? 25) || 25,
+    propertyType: row.property_type ?? "Land & Plots",
     followUpDate: row.follow_up_date ?? "",
+    expectedCloseDate: row.expected_close_date ?? "",
+    siteVisitDate: row.site_visit_date ?? "",
+    assignedTo: row.assigned_to ?? "Owner",
     audienceSegment: row.audience_segment ?? "",
     industry: row.industry ?? "",
     persona: row.persona ?? "",
@@ -117,6 +138,7 @@ export async function GET() {
     pitchAngle: row.pitch_angle ?? "",
     email: row.email ?? "",
     phone: row.phone ?? "",
+    whatsappNumber: row.whatsapp_number ?? "",
     website: row.website ?? "",
     socialHandle: row.social_handle ?? "",
     notes: row.notes ?? "",
@@ -176,6 +198,33 @@ export async function GET() {
     createdAt: row.created_at,
   }));
 
+  const teamMembers =
+    !teamRes.error && Array.isArray(teamRes.data)
+      ? teamRes.data.map((row) => ({
+          id: row.id,
+          memberEmail: row.member_email,
+          memberName: row.member_name ?? "",
+          role: row.role ?? "broker",
+          status: row.status ?? "invited",
+          createdAt: row.created_at,
+        }))
+      : [];
+
+  const automations =
+    !autoRes.error && Array.isArray(autoRes.data)
+      ? autoRes.data.map((row) => ({
+          id: row.client_id,
+          name: row.name,
+          triggerEvent: row.trigger_event,
+          triggerValue: row.trigger_value ?? "",
+          actionType: row.action_type,
+          actionValue: row.action_value ?? "",
+          enabled: Boolean(row.enabled),
+          runsCount: Number(row.runs_count ?? 0) || 0,
+          createdAt: row.created_at,
+        }))
+      : [];
+
   return NextResponse.json({
     migrationRequired: false,
     crmRecords,
@@ -183,6 +232,8 @@ export async function GET() {
     plans,
     calendarEvents,
     sharedFiles,
+    teamMembers,
+    automations,
   });
 }
 
@@ -222,11 +273,19 @@ export async function POST(request: Request) {
     await ensureUserProfile(createSupabaseAdminClient(), user);
   }
 
-  const { crmRecords, docs, plans, calendarEvents, sharedFiles } = parsed.data;
+  const {
+    crmRecords,
+    docs,
+    plans,
+    calendarEvents,
+    sharedFiles,
+    teamMembers,
+    automations,
+  } = parsed.data;
   const errors: string[] = [];
 
   if (crmRecords && crmRecords.length > 0) {
-    const rows = crmRecords.map((r) => ({
+    const baseRows = crmRecords.map((r) => ({
       owner_id: user.id,
       client_id: r.id,
       folder: r.folder,
@@ -256,14 +315,32 @@ export async function POST(request: Request) {
       pinned: r.pinned,
       source: "web",
     }));
-    const { error } = await supabase
+    const extendedRows = crmRecords.map((r, i) => ({
+      ...baseRows[i],
+      deal_value_numeric: r.dealValueNumeric ?? 0,
+      probability: r.probability ?? 25,
+      property_type: r.propertyType ?? "Land & Plots",
+      whatsapp_number: r.whatsappNumber ?? "",
+      expected_close_date: r.expectedCloseDate ?? "",
+      site_visit_date: r.siteVisitDate ?? "",
+      assigned_to: r.assignedTo ?? "Owner",
+    }));
+    const { error: extError } = await supabase
       .from("mango_crm_leads")
-      .upsert(rows, { onConflict: "owner_id,client_id" });
-    if (error) {
-      if (isMissingRelationError(error)) {
+      .upsert(extendedRows, { onConflict: "owner_id,client_id" });
+    if (extError) {
+      if (isMissingRelationError(extError)) {
         return NextResponse.json({ migrationRequired: true, ok: false });
       }
-      errors.push(error.message);
+      // Graceful fallback if 0005 columns are not migrated yet
+      if (extError.message.includes("column")) {
+        const { error: baseError } = await supabase
+          .from("mango_crm_leads")
+          .upsert(baseRows, { onConflict: "owner_id,client_id" });
+        if (baseError) errors.push(baseError.message);
+      } else {
+        errors.push(extError.message);
+      }
     }
   }
 
@@ -336,6 +413,36 @@ export async function POST(request: Request) {
       .from("mango_shared_files")
       .upsert(rows, { onConflict: "owner_id,client_id" });
     if (error) errors.push(error.message);
+  }
+
+  if (teamMembers && teamMembers.length > 0) {
+    const rows = teamMembers.map((m) => ({
+      owner_id: user.id,
+      member_email: m.memberEmail,
+      member_name: m.memberName,
+      role: m.role,
+      status: m.status,
+    }));
+    await supabase
+      .from("crm_team_members")
+      .upsert(rows, { onConflict: "owner_id,member_email" });
+  }
+
+  if (automations && automations.length > 0) {
+    const rows = automations.map((a) => ({
+      owner_id: user.id,
+      client_id: a.id,
+      name: a.name,
+      trigger_event: a.triggerEvent,
+      trigger_value: a.triggerValue,
+      action_type: a.actionType,
+      action_value: a.actionValue,
+      enabled: a.enabled,
+      runs_count: a.runsCount,
+    }));
+    await supabase
+      .from("crm_automations")
+      .upsert(rows, { onConflict: "owner_id,client_id" });
   }
 
   if (errors.length > 0) {

@@ -38,10 +38,18 @@ import {
   savePillarPlans,
 } from "@/features/mango-space/pillarSeedData";
 import {
+  AUTOMATIONS_STORAGE_KEY,
   CRM_STORAGE_KEY,
+  loadCrmAutomations,
   loadCrmRecords,
+  loadCrmTeamMembers,
+  saveCrmAutomations,
   saveCrmRecords,
+  saveCrmTeamMembers,
+  STARTER_AUTOMATIONS,
   STARTER_CRM_RECORDS,
+  STARTER_TEAM_MEMBERS,
+  TEAM_STORAGE_KEY,
 } from "@/features/mango-space/seedData";
 import { NotesDocsView } from "@/features/notes/NotesDocsView";
 import {
@@ -57,9 +65,11 @@ import {
 import { generateId } from "@/lib/utils";
 import type {
   CalendarEvent,
+  CrmAutomationRule,
   CrmInteraction,
   CrmRecord,
   CrmStage,
+  CrmTeamMember,
   DirectoryEntry,
   SharedFileItem,
   UpcomingModule,
@@ -114,6 +124,42 @@ function getCrmSnapshot(): CrmRecord[] {
     cachedCrmVal = loadCrmRecords();
   }
   return cachedCrmVal;
+}
+
+let cachedTeamRaw: string | null | undefined;
+let cachedTeamVal: CrmTeamMember[] = STARTER_TEAM_MEMBERS;
+
+function getTeamSnapshot(): CrmTeamMember[] {
+  const raw = window.localStorage.getItem(TEAM_STORAGE_KEY);
+  if (raw !== cachedTeamRaw) {
+    cachedTeamRaw = raw;
+    cachedTeamVal = loadCrmTeamMembers();
+  }
+  return cachedTeamVal;
+}
+
+let cachedAutoRaw: string | null | undefined;
+let cachedAutoVal: CrmAutomationRule[] = STARTER_AUTOMATIONS;
+
+function getAutoSnapshot(): CrmAutomationRule[] {
+  const raw = window.localStorage.getItem(AUTOMATIONS_STORAGE_KEY);
+  if (raw !== cachedAutoRaw) {
+    cachedAutoRaw = raw;
+    cachedAutoVal = loadCrmAutomations();
+  }
+  return cachedAutoVal;
+}
+
+function persistTeamSnapshot(next: CrmTeamMember[]): void {
+  saveCrmTeamMembers(next);
+  cachedTeamRaw = undefined;
+  window.dispatchEvent(new Event(STORE_EVENT));
+}
+
+function persistAutoSnapshot(next: CrmAutomationRule[]): void {
+  saveCrmAutomations(next);
+  cachedAutoRaw = undefined;
+  window.dispatchEvent(new Event(STORE_EVENT));
 }
 
 let cachedDocsRaw: string | null | undefined;
@@ -213,6 +259,16 @@ export function WorkspaceClient() {
     getFilesSnapshot,
     () => STARTER_SHARED_FILES
   );
+  const teamMembers = useSyncExternalStore(
+    subscribeStore,
+    getTeamSnapshot,
+    () => STARTER_TEAM_MEMBERS
+  );
+  const automations = useSyncExternalStore(
+    subscribeStore,
+    getAutoSnapshot,
+    () => STARTER_AUTOMATIONS
+  );
 
   const [selectedEntryId, setSelectedEntryId] = useState<string | null>(null);
   const [selectedCrmId, setSelectedCrmId] = useState<string | null>(null);
@@ -278,6 +334,14 @@ export function WorkspaceClient() {
         saveSharedFiles(data.sharedFiles);
         cachedFilesRaw = undefined;
       }
+      if (Array.isArray(data.teamMembers) && data.teamMembers.length > 0) {
+        saveCrmTeamMembers(data.teamMembers);
+        cachedTeamRaw = undefined;
+      }
+      if (Array.isArray(data.automations) && data.automations.length > 0) {
+        saveCrmAutomations(data.automations);
+        cachedAutoRaw = undefined;
+      }
       window.dispatchEvent(new Event(STORE_EVENT));
       setSyncStatus("synced");
     } catch {
@@ -297,6 +361,8 @@ export function WorkspaceClient() {
           plans: loadPillarPlans(),
           calendarEvents: loadCalendarEvents(),
           sharedFiles: loadSharedFiles(),
+          teamMembers: loadCrmTeamMembers(),
+          automations: loadCrmAutomations(),
         }),
       });
       const data = await res.json();
@@ -685,6 +751,16 @@ export function WorkspaceClient() {
               onResetStarters={() => {
                 updateCrmRecords(STARTER_CRM_RECORDS);
                 setSelectedCrmId(null);
+              }}
+              teamMembers={teamMembers}
+              automations={automations}
+              onChangeTeam={(next) => {
+                persistTeamSnapshot(next);
+                scheduleAutoSync();
+              }}
+              onChangeAutomations={(next) => {
+                persistAutoSnapshot(next);
+                scheduleAutoSync();
               }}
             />
           ) : activeSection === "directory" ? (

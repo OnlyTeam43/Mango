@@ -44,6 +44,8 @@ export async function GET(request: Request) {
                         "mango_list_leads",
                         "mango_save_file_or_image",
                         "mango_add_plan_or_event",
+                        "mango_log_outreach",
+                        "mango_enrich_and_import_lead",
                       ],
                     },
                     arguments: {
