@@ -4,8 +4,9 @@ import React, { useEffect, useState } from "react";
 import {
   Bot,
   Brain,
+  Inbox,
   Kanban,
-  Megaphone,
+  Plug,
   RotateCcw,
   Users,
   Workflow,
@@ -29,7 +30,7 @@ type CrmPlatformTab =
   | "pipeline"
   | "memory"
   | "automation"
-  | "growth";
+  | "channels";
 
 export function CrmPlatformView() {
   const [state, setState] = useState<CrmPlatformState>(() => loadCrmPlatformState());
@@ -46,81 +47,62 @@ export function CrmPlatformView() {
 
   return (
     <div className="space-y-4">
-      {/* Compact Header Metrics + Navigation Strip */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-3">
-        <div className="flex flex-wrap items-center gap-4 text-xs">
-          <div>
-            <span className="text-[11px] text-[var(--text-secondary)]">Leads</span>
-            <p className="font-semibold tabular-nums text-[var(--text-primary)]">
-              {state.contacts.length}
-            </p>
-          </div>
-          <div>
-            <span className="text-[11px] text-[var(--text-secondary)]">Active Deals</span>
-            <p className="font-semibold tabular-nums text-[var(--text-primary)]">
-              {state.deals.filter((d) => d.stageId !== "lost").length}
-            </p>
-          </div>
-          <div>
-            <span className="text-[11px] text-[var(--text-secondary)]">Brand Memory</span>
-            <p className="font-semibold tabular-nums text-[#FF9F0A]">
-              v{state.brandProfile.version} · {state.knowledgeDocs.length} docs
-            </p>
-          </div>
-          <div>
-            <span className="text-[11px] text-[var(--text-secondary)]">Approvals</span>
-            <p className="font-semibold tabular-nums text-[var(--text-primary)]">
-              {pendingApprovals} pending
-            </p>
-          </div>
+      {/* Minimal Single-Row Header & Navigation */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] pb-3">
+        <div className="flex items-center gap-1 overflow-x-auto">
+          {(
+            [
+              ["inbox", "Inbox", Inbox],
+              ["contacts", "Contacts", Users],
+              ["pipeline", "Pipeline", Kanban],
+              ["memory", "Memory", Brain],
+              ["automation", pendingApprovals > 0 ? `Automation (${pendingApprovals})` : "Automation", Workflow],
+              ["channels", "Channels", Plug],
+            ] as const
+          ).map(([id, label, Icon]) => {
+            const active = tab === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setTab(id)}
+                className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-3 text-xs font-medium transition ${
+                  active
+                    ? "bg-[#1D1D1F] text-white dark:bg-[#F5F5F7] dark:text-[#0B0B0F]"
+                    : "text-[var(--text-secondary)] hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)]"
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{label}</span>
+              </button>
+            );
+          })}
         </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            const fresh = cloneStarterCrmState();
-            setState(fresh);
-            setSelectedContactId(fresh.contacts[0]?.id ?? null);
-          }}
-          className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 text-[11px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-        >
-          <RotateCcw className="h-3 w-3" aria-hidden="true" />
-          Reset Demo Data
-        </button>
+        <div className="flex items-center gap-3 text-[11px] text-[var(--text-secondary)]">
+          <span className="hidden items-center gap-1.5 sm:inline-flex">
+            <Bot className="h-3.5 w-3.5 text-[#FF9F0A]" aria-hidden="true" />
+            <span className="tabular-nums">
+              {state.contacts.length} leads ·{" "}
+              {state.deals.filter((d) => d.stageId !== "lost").length} deals
+            </span>
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              const fresh = cloneStarterCrmState();
+              setState(fresh);
+              setSelectedContactId(fresh.contacts[0]?.id ?? null);
+            }}
+            title="Reset demo data"
+            className="inline-flex h-7 items-center gap-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+          >
+            <RotateCcw className="h-3 w-3" aria-hidden="true" />
+            <span>Reset</span>
+          </button>
+        </div>
       </div>
 
-      {/* Single Calm Tab Bar */}
-      <div className="flex gap-1.5 overflow-x-auto pb-1">
-        {(
-          [
-            ["inbox", "Inbox & AI Agent", Bot],
-            ["contacts", "Contacts & Capture", Users],
-            ["pipeline", "Pipeline", Kanban],
-            ["memory", "Brand Memory", Brain],
-            ["automation", `Automation & Support (${pendingApprovals})`, Workflow],
-            ["growth", "Marketing, Reports & Nodes", Megaphone],
-          ] as const
-        ).map(([id, label, Icon]) => {
-          const active = tab === id;
-          return (
-            <button
-              key={id}
-              type="button"
-              onClick={() => setTab(id)}
-              className={`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold transition ${
-                active
-                  ? "bg-[#FF9F0A] text-white"
-                  : "border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-              }`}
-            >
-              <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{label}</span>
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Active Tab Content */}
       {tab === "inbox" && (
         <CrmInboxAgentTab
           state={state}
@@ -153,7 +135,7 @@ export function CrmPlatformView() {
         <CrmAutomationSupportTab state={state} onChangeState={setState} />
       )}
 
-      {tab === "growth" && (
+      {tab === "channels" && (
         <CrmMarketingReportsTab state={state} onChangeState={setState} />
       )}
     </div>

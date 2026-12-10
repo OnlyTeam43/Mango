@@ -1,15 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import {
-  Check,
-  Clock,
-  LifeBuoy,
-  Plus,
-  Sparkles,
-  Workflow,
-  X,
-} from "lucide-react";
+import { Check, Plus, Sparkles, X } from "lucide-react";
 import { generateGroundedHumanReply } from "@/lib/crm/agents/memoryGuardrail";
 import { generateId } from "@/lib/utils";
 import type { CrmPlatformState } from "@/types/crmPlatform";
@@ -23,13 +15,11 @@ export function CrmAutomationSupportTab({
   state,
   onChangeState,
 }: CrmAutomationSupportTabProps) {
-  const [subTab, setSubTab] = useState<"automation" | "support">("automation");
+  const [subTab, setSubTab] = useState<"rules" | "approvals" | "tickets">("rules");
   const [ruleName, setRuleName] = useState("");
   const [ruleTrigger, setRuleTrigger] =
     useState<CrmPlatformState["automations"][number]["trigger"]>("lead_captured");
-  const [ruleCondition, setRuleCondition] = useState("Source = Instagram DM or WhatsApp");
   const [ticketSubject, setTicketSubject] = useState("");
-  const [ticketContactId, setTicketContactId] = useState(state.contacts[0]?.id ?? "");
   const [suggestedTicketReply, setSuggestedTicketReply] = useState<Record<string, string>>({});
 
   const pendingApprovals = state.approvals.filter((a) => a.status === "pending");
@@ -56,7 +46,7 @@ export function CrmAutomationSupportTab({
                   channel: target.channel ?? c.source,
                   text: target.previewText,
                   createdAt: now,
-                  approvedBy: "Human Approved",
+                  approvedBy: "Approved",
                   groundedFromMemory: true,
                 },
               ],
@@ -78,8 +68,8 @@ export function CrmAutomationSupportTab({
           id: generateId("aud"),
           actorType: "user" as const,
           actorId: "Admin",
-          toolName: target?.toolName ?? "approval_decision",
-          targetSummary: `${decision.toUpperCase()} outbound AI draft`,
+          toolName: target?.toolName ?? "approval",
+          targetSummary: `${decision.toUpperCase()} AI draft`,
           approvalStatus: decision,
           piiRedacted: true,
           createdAt: now,
@@ -100,9 +90,9 @@ export function CrmAutomationSupportTab({
           name: ruleName.trim(),
           active: true,
           trigger: ruleTrigger,
-          conditionSummary: ruleCondition,
+          conditionSummary: "All channels",
           channelScope: "all",
-          actions: ["ai_draft_reply", "create_task"],
+          actions: ["ai_draft_reply"],
           requireHumanApproval: true,
           runsCount: 0,
         },
@@ -122,7 +112,7 @@ export function CrmAutomationSupportTab({
         {
           id: generateId("tkt"),
           subject: ticketSubject.trim(),
-          contactId: ticketContactId,
+          contactId: state.contacts[0]?.id ?? "",
           channel: "whatsapp",
           priority: "high",
           status: "open",
@@ -154,196 +144,156 @@ export function CrmAutomationSupportTab({
       contact,
       docs: state.knowledgeDocs,
       channel: contact.source,
-      instruction: `Help resolve customer support ticket: "${subject}" using SLA and Refund policies.`,
+      instruction: subject,
     });
     setSuggestedTicketReply((prev) => ({ ...prev, [ticketId]: drafted.reply }));
   };
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap gap-2">
-        <button
-          type="button"
-          onClick={() => setSubTab("automation")}
-          className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold ${
-            subTab === "automation"
-              ? "bg-[#1D1D1F] text-white dark:bg-[#F5F5F7] dark:text-[#0B0B0F]"
-              : "border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)]"
-          }`}
-        >
-          <Workflow className="h-3.5 w-3.5" />
-          Automation &amp; Approval Queue ({pendingApprovals.length})
-        </button>
-        <button
-          type="button"
-          onClick={() => setSubTab("support")}
-          className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold ${
-            subTab === "support"
-              ? "bg-[#1D1D1F] text-white dark:bg-[#F5F5F7] dark:text-[#0B0B0F]"
-              : "border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)]"
-          }`}
-        >
-          <LifeBuoy className="h-3.5 w-3.5" />
-          Customer Support Desk ({state.tickets.length})
-        </button>
+    <div className="space-y-3">
+      <div className="flex gap-2">
+        {(
+          [
+            ["rules", `Rules (${state.automations.length})`],
+            ["approvals", `Approvals (${pendingApprovals.length})`],
+            ["tickets", `Tickets (${state.tickets.length})`],
+          ] as const
+        ).map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            onClick={() => setSubTab(id)}
+            className={`h-8 rounded-lg px-3 text-xs font-medium ${
+              subTab === id
+                ? "bg-[#1D1D1F] text-white dark:bg-[#F5F5F7] dark:text-[#0B0B0F]"
+                : "border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)]"
+            }`}
+          >
+            {label}
+          </button>
+        ))}
       </div>
 
-      {subTab === "automation" ? (
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-          {/* Visual Trigger -> Condition -> Action Rule Builder */}
-          <div className="space-y-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 lg:col-span-7">
-            <p className="text-xs font-semibold text-[var(--text-primary)]">
-              Visual Rule Builder (Trigger → Condition → Action)
-            </p>
-            <form onSubmit={handleAddRule} className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-              <input
-                required
-                value={ruleName}
-                onChange={(e) => setRuleName(e.target.value)}
-                placeholder="Rule name (e.g. IG Ad Drip) *"
-                className="h-8 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 text-xs"
-              />
-              <select
-                value={ruleTrigger}
-                onChange={(e) =>
-                  setRuleTrigger(
-                    e.target.value as CrmPlatformState["automations"][number]["trigger"]
-                  )
-                }
-                className="h-8 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 text-xs"
-              >
-                <option value="lead_captured">Trigger: Lead Captured</option>
-                <option value="inbound_message">Trigger: Inbound DM/WA</option>
-                <option value="no_reply_3d">Trigger: No Reply (3d)</option>
-                <option value="stage_changed">Trigger: Stage Changed</option>
-              </select>
+      {subTab === "rules" && (
+        <div className="space-y-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
+          <form onSubmit={handleAddRule} className="flex flex-wrap gap-2">
+            <input
+              required
+              value={ruleName}
+              onChange={(e) => setRuleName(e.target.value)}
+              placeholder="New rule name..."
+              className="h-8 min-w-[180px] flex-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 text-xs"
+            />
+            <select
+              value={ruleTrigger}
+              onChange={(e) =>
+                setRuleTrigger(
+                  e.target.value as CrmPlatformState["automations"][number]["trigger"]
+                )
+              }
+              className="h-8 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 text-xs"
+            >
+              <option value="lead_captured">Lead Captured</option>
+              <option value="inbound_message">Inbound Message</option>
+              <option value="no_reply_3d">No Reply 3d</option>
+              <option value="stage_changed">Stage Changed</option>
+            </select>
+            <button
+              type="submit"
+              className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#FF9F0A] px-3 text-xs font-semibold text-white"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Add
+            </button>
+          </form>
+
+          {state.automations.map((rule) => (
+            <div
+              key={rule.id}
+              className="flex items-center justify-between rounded-lg bg-[var(--bg-canvas)] px-3 py-2 text-xs"
+            >
+              <div>
+                <p className="font-medium text-[var(--text-primary)]">{rule.name}</p>
+                <p className="text-[11px] text-[var(--text-secondary)]">
+                  {rule.trigger} → {rule.actions.join(", ")}
+                </p>
+              </div>
               <button
-                type="submit"
-                className="inline-flex h-8 items-center justify-center gap-1 rounded-lg bg-[#FF9F0A] px-3 text-xs font-semibold text-white"
+                type="button"
+                onClick={() =>
+                  onChangeState({
+                    ...state,
+                    automations: state.automations.map((a) =>
+                      a.id === rule.id ? { ...a, active: !a.active } : a
+                    ),
+                  })
+                }
+                className={`rounded px-2 py-0.5 text-[10px] font-semibold ${
+                  rule.active
+                    ? "bg-[#30D158]/15 text-[#248A3D] dark:text-[#30D158]"
+                    : "bg-[var(--bg-surface)] text-[var(--text-secondary)]"
+                }`}
               >
-                <Plus className="h-3.5 w-3.5" />
-                Add Rule
+                {rule.active ? "On" : "Off"}
               </button>
-              <input
-                value={ruleCondition}
-                onChange={(e) => setRuleCondition(e.target.value)}
-                placeholder="Condition"
-                className="h-8 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 text-xs sm:col-span-3"
-              />
-            </form>
-
-            <div className="space-y-2 pt-1">
-              {state.automations.map((rule) => (
-                <div
-                  key={rule.id}
-                  className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3 text-xs"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold text-[var(--text-primary)]">
-                      {rule.name}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onChangeState({
-                          ...state,
-                          automations: state.automations.map((a) =>
-                            a.id === rule.id ? { ...a, active: !a.active } : a
-                          ),
-                        })
-                      }
-                      className={`rounded px-2 py-0.5 text-[10px] font-semibold ${
-                        rule.active
-                          ? "bg-[#30D158]/15 text-[#248A3D] dark:text-[#30D158]"
-                          : "bg-[var(--bg-surface)] text-[var(--text-secondary)]"
-                      }`}
-                    >
-                      {rule.active ? "Active" : "Paused"}
-                    </button>
-                  </div>
-                  <p className="mt-1 text-[11px] text-[var(--text-secondary)]">
-                    <strong>{rule.trigger}</strong> → {rule.conditionSummary} →{" "}
-                    {rule.actions.join(", ")}
-                  </p>
-                </div>
-              ))}
             </div>
-          </div>
-
-          {/* Human Approval Queue */}
-          <div className="space-y-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 lg:col-span-5">
-            <p className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text-primary)]">
-              <Clock className="h-4 w-4 text-[#FF9F0A]" />
-              Human-in-the-Loop Approval Queue
-            </p>
-            {pendingApprovals.length === 0 ? (
-              <p className="text-xs text-[var(--text-secondary)]">
-                No high-risk drafts waiting for approval.
-              </p>
-            ) : (
-              pendingApprovals.map((apr) => (
-                <div
-                  key={apr.id}
-                  className="space-y-2 rounded-lg border border-[#FF9F0A]/30 bg-[#FF9F0A]/8 p-3 text-xs"
-                >
-                  <p className="text-[11px] font-semibold text-[#FF9F0A]">
-                    {apr.toolName} · {apr.riskReason}
-                  </p>
-                  <p className="rounded bg-[var(--bg-surface)] p-2 text-[11px] text-[var(--text-primary)]">
-                    &ldquo;{apr.previewText}&rdquo;
-                  </p>
-                  <div className="flex gap-2">
-                    <button
-                      type="button"
-                      onClick={() => handleApprovalDecision(apr.id, "approved")}
-                      className="inline-flex h-7 items-center gap-1 rounded bg-[#30D158] px-2.5 text-[11px] font-semibold text-white"
-                    >
-                      <Check className="h-3 w-3" />
-                      Approve &amp; Send
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleApprovalDecision(apr.id, "rejected")}
-                      className="inline-flex h-7 items-center gap-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 text-[11px] text-[var(--text-secondary)]"
-                    >
-                      <X className="h-3 w-3" />
-                      Reject
-                    </button>
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
+          ))}
         </div>
-      ) : (
-        <div className="space-y-3">
+      )}
+
+      {subTab === "approvals" && (
+        <div className="space-y-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
+          {pendingApprovals.length === 0 ? (
+            <p className="text-xs text-[var(--text-secondary)]">All caught up.</p>
+          ) : (
+            pendingApprovals.map((apr) => (
+              <div
+                key={apr.id}
+                className="space-y-2 rounded-lg bg-[var(--bg-canvas)] p-3 text-xs"
+              >
+                <p className="text-[var(--text-primary)]">{apr.previewText}</p>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleApprovalDecision(apr.id, "approved")}
+                    className="inline-flex h-7 items-center gap-1 rounded bg-[#30D158] px-2.5 text-[11px] font-semibold text-white"
+                  >
+                    <Check className="h-3 w-3" />
+                    Approve
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleApprovalDecision(apr.id, "rejected")}
+                    className="inline-flex h-7 items-center gap-1 rounded border border-[var(--border-subtle)] px-2.5 text-[11px] text-[var(--text-secondary)]"
+                  >
+                    <X className="h-3 w-3" />
+                    Reject
+                  </button>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      )}
+
+      {subTab === "tickets" && (
+        <div className="space-y-2.5">
           <form
             onSubmit={handleCreateTicket}
-            className="flex flex-wrap gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4"
+            className="flex gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3"
           >
-            <select
-              value={ticketContactId}
-              onChange={(e) => setTicketContactId(e.target.value)}
-              className="h-9 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 text-xs"
-            >
-              {state.contacts.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
             <input
               required
               value={ticketSubject}
               onChange={(e) => setTicketSubject(e.target.value)}
-              placeholder="New ticket subject / complaint..."
-              className="h-9 min-w-[220px] flex-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 text-xs"
+              placeholder="New support ticket..."
+              className="h-8 flex-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 text-xs"
             />
             <button
               type="submit"
-              className="h-9 rounded-lg bg-[#FF9F0A] px-3.5 text-xs font-semibold text-white"
+              className="h-8 rounded-lg bg-[#FF9F0A] px-3 text-xs font-semibold text-white"
             >
-              Log Ticket
+              Add
             </button>
           </form>
 
@@ -353,64 +303,46 @@ export function CrmAutomationSupportTab({
             return (
               <div
                 key={t.id}
-                className="space-y-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 text-xs"
+                className="space-y-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5 text-xs"
               >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <p className="font-semibold text-[var(--text-primary)]">{t.subject}</p>
-                    <p className="text-[11px] text-[var(--text-secondary)]">
-                      Customer: {contact?.name ?? "Unknown"} · History:{" "}
-                      {contact?.memory.summary}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="rounded bg-[#FF9F0A]/15 px-2 py-0.5 text-[10px] font-semibold uppercase text-[#FF9F0A]">
-                      {t.priority} · SLA {t.slaFirstResponseDueAt.slice(11, 16)} UTC
-                    </span>
-                    <select
-                      value={t.status}
-                      onChange={(e) =>
-                        onChangeState({
-                          ...state,
-                          tickets: state.tickets.map((item) =>
-                            item.id === t.id
-                              ? {
-                                  ...item,
-                                  status: e.target.value as typeof t.status,
-                                  updatedAt: new Date().toISOString(),
-                                }
-                              : item
-                          ),
-                        })
-                      }
-                      className="h-7 rounded border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 text-[11px]"
-                    >
-                      <option value="open">Open</option>
-                      <option value="in_progress">In Progress</option>
-                      <option value="escalated">Escalated</option>
-                      <option value="resolved">Resolved</option>
-                    </select>
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      void handleSuggestTicketReply(t.id, t.contactId, t.subject)
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-[var(--text-primary)]">
+                    {t.subject} · {contact?.name ?? "Customer"}
+                  </span>
+                  <select
+                    value={t.status}
+                    onChange={(e) =>
+                      onChangeState({
+                        ...state,
+                        tickets: state.tickets.map((item) =>
+                          item.id === t.id
+                            ? { ...item, status: e.target.value as typeof t.status }
+                            : item
+                        ),
+                      })
                     }
-                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#FF9F0A]/40 bg-[#FF9F0A]/10 px-3 text-[11px] font-semibold text-[#FF9F0A]"
+                    className="h-7 rounded border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 text-[11px]"
                   >
-                    <Sparkles className="h-3.5 w-3.5" />
-                    AI Suggested Reply (Brand Memory)
-                  </button>
+                    <option value="open">Open</option>
+                    <option value="in_progress">In Progress</option>
+                    <option value="escalated">Escalated</option>
+                    <option value="resolved">Resolved</option>
+                  </select>
                 </div>
-
+                <button
+                  type="button"
+                  onClick={() =>
+                    void handleSuggestTicketReply(t.id, t.contactId, t.subject)
+                  }
+                  className="inline-flex h-7 items-center gap-1 rounded border border-[#FF9F0A]/40 bg-[#FF9F0A]/10 px-2.5 text-[11px] font-semibold text-[#FF9F0A]"
+                >
+                  <Sparkles className="h-3 w-3" />
+                  Suggest Reply
+                </button>
                 {draft && (
-                  <div className="rounded-lg bg-[var(--bg-canvas)] p-3 text-[11px] text-[var(--text-primary)]">
-                    <p className="font-semibold text-[#FF9F0A]">Suggested Reply:</p>
-                    <p className="mt-1">{draft}</p>
-                  </div>
+                  <p className="rounded bg-[var(--bg-canvas)] p-2.5 text-[11px] text-[var(--text-primary)]">
+                    {draft}
+                  </p>
                 )}
               </div>
             );

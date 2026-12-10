@@ -688,15 +688,7 @@ export const STARTER_CRM_PLATFORM_STATE: CrmPlatformState = {
       createdAt: "2026-12-10T14:13:00.000Z",
     },
   ],
-  agentMessages: [
-    {
-      id: "agm_welcome",
-      role: "assistant",
-      content:
-        "I'm your active **CRM Main Agent** (Gemini + Brand Memory ready). Ask me to follow up with silent Instagram/WhatsApp leads, capture & score incoming ad leads, move pipeline deals, suggest ticket replies, or run natural-language revenue reports. Sales, Marketing & Support Node Agents are safely locked behind Phase 2 feature flags.",
-      createdAt: nowIso,
-    },
-  ],
+  agentMessages: [],
 };
 
 export function cloneStarterCrmState(): CrmPlatformState {
