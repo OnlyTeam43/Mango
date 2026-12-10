@@ -33,6 +33,7 @@ import {
   STARTER_SCRATCHPAD_STATE,
 } from "@/features/directory/seedData";
 import { MangoSpaceView } from "@/features/mango-space/MangoSpaceView";
+import { CrmPlatformView } from "@/features/crm/CrmPlatformView";
 import {
   loadPillarPlans,
   savePillarPlans,
@@ -213,6 +214,7 @@ function parseSectionParam(value: string | null): ActiveWorkspaceSection {
     value === "home" ||
     value === "directory" ||
     value === "notes" ||
+    value === "crm" ||
     value === "calendar-files"
   ) {
     return value;
@@ -582,6 +584,8 @@ export function WorkspaceClient() {
       ? "Home Bento"
       : activeSection === "mango-space"
       ? "Mango Space"
+      : activeSection === "crm"
+      ? "CRM"
       : activeSection === "directory"
       ? "Directory"
       : activeSection === "notes"
@@ -778,6 +782,8 @@ export function WorkspaceClient() {
             />
           ) : activeSection === "notes" ? (
             <NotesDocsView docs={docs} onChangeDocs={updateDocs} />
+          ) : activeSection === "crm" ? (
+            <CrmPlatformView />
           ) : activeSection === "calendar-files" ? (
             <CalendarFilesView
               events={calendarEvents}

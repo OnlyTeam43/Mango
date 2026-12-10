@@ -1,30 +1,50 @@
-# Mango People
+# Mango People — AI Multi-Agent Omnichannel CRM
 
-> **Great ideas. Better together.**
+Industry-grade AI-powered CRM platform designed around **Omnichannel Lead Capture (Instagram, WhatsApp, Meta/Google Ads, Website)** and **Human-Like Conversational Replies grounded in Brand + Lead Memory**.
 
-A private, Apple-inspired collaborative workspace platform for friends and small teams—combining live Directory management, calm project spaces, and a personal Bento scratchpad with a multi-tenant Supabase + Vercel SaaS architecture.
+## 1. Architecture Summary
 
-## Phase 1 (Implemented & Verified)
-- **Apple-Inspired Mango Design System:** Warm Mango iridescent palette (`#FF9F0A`, `#FFB340`, `#FF6B4A`, `#FF375F`, `#AF52DE`) over crisp Light (`#F5F5F7` / `#FFFFFF`) and Obsidian Dark (`#0B0B0F` / `#15151A`) themes with System theme support and `prefers-reduced-motion` accessibility.
-- **Marketing Landing Page (`/`):** Floating frosted glass navigation, pill sub-nav, Mango-gradient display hero with layered product showcase, interactive carousel + 12-column Bento grid, privacy architecture section, and direct **`Workspace`** entry with zero login wall.
-- **No-Login Workspace Shell (`/workspace`):**
-  - Left-side collapsible **Hamburger Menu** (desktop rail + mobile slide-over drawer) with **Directory** first, **Home Bento** second, and upcoming modules (*Real-time Conversation, Collaboration, Projects & Tasks, Notes & Docs, Calendar & Files, Mango Intelligence*) gated cleanly behind polished **Coming Soon** modals.
-  - **Interactive Directory:** Searchable, filterable People, Spaces, and Shared Links with add/edit/delete, pin/favorite, contextual detail panel (desktop sidebar / mobile bottom sheet), and `localStorage` persistence.
-  - **Home Bento Scratchpad:** Today's focus tasks, auto-saved quick notes, and live Circle Pulse counters.
-  - **Quick Search (`Cmd/Ctrl + K`):** Instant jump across Directory entries and roadmap previews.
-- **Supabase & Vercel Foundation:** Multi-workspace relational schema and strict PostgreSQL Row Level Security in `supabase/migrations/0001_initial_schema.sql`, SSR/browser Supabase helpers in `src/lib/supabase/`, and `.env.example`.
+* **CRM Main Agent (`src/lib/crm/agents/mainAgent.ts`)** — Active in Phase 1. Executes contact management, lead scoring, deduplication, pipeline management, automations, support tickets, marketing segmentation, NL reports, and Brand-Memory human conversation replies end-to-end.
+* **3 Locked Domain Node Agents (`src/lib/crm/agents/nodes/`):**
+  * `sales_node` (`ENABLE_SALES_AGENT=false`)
+  * `marketing_node` (`ENABLE_MARKETING_AGENT=false`)
+  * `support_node` (`ENABLE_SUPPORT_AGENT=false`)
+  * Each exists as a locked typed stub returning `423 Locked` (`Locked / Coming soon`) until enabled. Unlocking a Phase 2 node requires zero changes to the Main Agent core code—simply implement the node handler and flip its env flag to `true`.
+* **Provider-Agnostic LLM Adapter (`src/lib/crm/agents/llmAdapter.ts`)** — Prioritizes **Google Gemini** (`GEMINI_API_KEY`), with seamless fallback support for **OpenAI** and **Anthropic Claude**, plus a built-in Brand-Memory sandbox fallback if no API key is configured yet.
+* **Brand & Lead Memory Guardrail (`src/lib/crm/agents/memoryGuardrail.ts`)** — Retrieves versioned Brand Profile, RAG Knowledge chunks (`pgvector` / cosine vector search), and per-lead memory before generating any message, scrubbing banned words and refusing ungrounded claims.
 
-## Local Development
+## 2. Quick Setup (Vercel + Supabase + Gemini)
+
+1. Copy `.env.example` to `.env.local` and set:
+   * `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`
+   * `GEMINI_API_KEY` (recommended default)
+   * `CRM_META_VERIFY_TOKEN` for Instagram & WhatsApp webhooks
+2. Run SQL migrations in Supabase (`supabase/migrations/0001` through `0006_multi_agent_crm.sql` with `pgvector`).
+3. Install & run locally:
+   ```bash
+   npm install
+   npm run dev
+   ```
+4. Sign in at `/workspace` and click the free **CRM** button below **Notes & Docs**.
+
+## 3. Optional Docker Local Stack (Postgres + pgvector + Redis)
 
 ```bash
-npm install
-cp .env.example .env.local
-npm run dev
+docker compose up -d
 ```
 
-Open `http://localhost:3000` (Landing Page) or `http://localhost:3000/workspace` (Direct Workspace).
+## 4. Connect Instagram & WhatsApp Webhooks
 
-## Deploying on Vercel & Supabase (Free Tier)
-1. Create a free Supabase project and apply `supabase/migrations/0001_initial_schema.sql` via the Supabase SQL Editor or CLI.
-2. Copy `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` into Vercel Project Environment Variables.
-3. Deploy the Next.js App Router repository directly to Vercel (`npm run build`).
+* **Instagram Graph Webhook:** `https://mangoleads.vercel.app/api/crm/webhooks/instagram`
+* **WhatsApp Cloud API Webhook:** `https://mangoleads.vercel.app/api/crm/webhooks/whatsapp`
+* **Universal Ads & Website Form Capture:** `POST https://mangoleads.vercel.app/api/crm/leads/capture`
+* **OpenAPI 3.1 Spec:** `https://mangoleads.vercel.app/api/crm/openapi.json`
+
+## 5. Tests & Verification
+
+```bash
+node --test tests/crm-agent.test.ts
+npx tsc --noEmit
+npm run lint
+npm run build
+```

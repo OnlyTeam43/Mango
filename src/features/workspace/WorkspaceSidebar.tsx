@@ -4,6 +4,7 @@ import React from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
+  Bot,
   Calendar,
   Crown,
   FileText,
@@ -20,6 +21,7 @@ import { MangoLogo } from "@/components/ui/MangoLogo";
 export type ActiveWorkspaceSection =
   | "mango-space"
   | "notes"
+  | "crm"
   | "home"
   | "directory"
   | "calendar-files";
@@ -138,6 +140,27 @@ export function WorkspaceSidebar({
               aria-hidden="true"
             />
             <span>Notes &amp; Docs</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              onSelectSection("crm");
+              if (isMobile) onCloseMobile();
+            }}
+            className={`flex min-h-[44px] w-full items-center gap-2.5 rounded-2xl px-3.5 text-sm font-medium transition ${
+              activeSection === "crm"
+                ? "bg-gradient-to-r from-[#FF9F0A]/18 via-[#FF6B4A]/14 to-transparent text-[var(--text-primary)] ring-1 ring-[#FF9F0A]/40"
+                : "text-[var(--text-secondary)] hover:bg-[var(--border-subtle)] hover:text-[var(--text-primary)]"
+            }`}
+          >
+            <Bot
+              className={`h-4 w-4 ${
+                activeSection === "crm" ? "text-[#FF6B4A]" : ""
+              }`}
+              aria-hidden="true"
+            />
+            <span>CRM</span>
           </button>
 
           {/* Pro Pages: visible directly when subscribed; hidden/locked behind ₹199 Pro upgrade when free */}
