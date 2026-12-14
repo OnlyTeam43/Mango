@@ -481,7 +481,8 @@ class MainActivity : AppCompatActivity() {
                 val urlStr = uri.toString()
                 if (scheme == "http" || scheme == "https") {
                     if (uri.host?.contains("accounts.google.com") == true ||
-                        urlStr.contains("/auth/v1/authorize")
+                        urlStr.contains("/auth/v1/authorize") ||
+                        urlStr.contains("/auth/mobile-login")
                     ) {
                         runCatching { startActivity(Intent(Intent.ACTION_VIEW, uri)) }
                         return true
@@ -685,11 +686,22 @@ class MainActivity : AppCompatActivity() {
             LinearLayout.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(14) }
 
+        val googleBtn = Button(this).apply {
+            text = "Sign In with Google"
+            setOnClickListener {
+                val base = MangoBotState.getServerUrl(this@MainActivity).trimEnd('/')
+                runCatching {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("$base/auth/mobile-login")))
+                }
+            }
+        }
+
         card.addView(title)
         card.addView(urlInput)
         card.addView(tokenInput)
         card.addView(geminiInput)
         card.addView(saveBtn, btnLp)
+        card.addView(googleBtn, btnLp)
         col.addView(card)
         scroll.addView(col)
         return scroll

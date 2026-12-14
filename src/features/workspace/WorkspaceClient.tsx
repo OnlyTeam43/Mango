@@ -452,19 +452,22 @@ export function WorkspaceClient() {
       setSignInOpen(true);
       return;
     }
+    const isAndroid =
+      typeof navigator !== "undefined" &&
+      navigator.userAgent.includes("MangoLeadsAndroid");
+
+    if (isAndroid) {
+      // Hand off to Chrome /auth/mobile-login so Chrome owns PKCE verifier + returns via mangoleads://auth
+      window.location.replace(`${window.location.origin}/auth/mobile-login`);
+      return;
+    }
+
     try {
       const supabase = createSupabaseBrowserClient();
-      const isAndroid =
-        typeof navigator !== "undefined" &&
-        navigator.userAgent.includes("MangoLeadsAndroid");
-      const callbackUrl = isAndroid
-        ? `${window.location.origin}/auth/callback?mobile=1`
-        : `${window.location.origin}/auth/callback`;
-
       const { error } = await supabase.auth.signInWithOAuth({
         provider: "google",
         options: {
-          redirectTo: callbackUrl,
+          redirectTo: `${window.location.origin}/auth/callback`,
         },
       });
       if (error) {

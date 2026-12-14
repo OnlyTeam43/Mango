@@ -122,17 +122,20 @@ export function WorkspaceAuthIntegrationsModal({
     setAuthError(null);
     setAuthMessage(null);
 
+    const isAndroid =
+      typeof navigator !== "undefined" &&
+      navigator.userAgent.includes("MangoLeadsAndroid");
+    if (isAndroid) {
+      window.location.replace(`${origin}/auth/mobile-login`);
+      return;
+    }
+
     try {
       const supabase = createSupabaseBrowserClient();
-      const isAndroid =
-        typeof navigator !== "undefined" &&
-        navigator.userAgent.includes("MangoLeadsAndroid");
       const { error } = await supabase.auth.signInWithOAuth({
         provider: "google",
         options: {
-          redirectTo: isAndroid
-            ? `${origin}/auth/callback?mobile=1`
-            : `${origin}/auth/callback`,
+          redirectTo: `${origin}/auth/callback`,
         },
       });
       if (error) throw error;
