@@ -17,6 +17,7 @@ export async function POST(req: Request) {
     };
 
     const state = body.state ?? cloneStarterCrmState();
+    const overrideGeminiKey = req.headers.get("x-gemini-api-key") ?? undefined;
 
     if (body.mode === "draft_reply") {
       const contact = state.contacts.find((c) => c.id === body.contactId);
@@ -33,6 +34,7 @@ export async function POST(req: Request) {
         docs: state.knowledgeDocs,
         channel: body.channel ?? contact.source,
         instruction: body.instruction,
+        overrideGeminiKey,
       });
 
       return NextResponse.json(drafted);
@@ -50,6 +52,7 @@ export async function POST(req: Request) {
       prompt,
       state,
       userRole: body.userRole ?? "admin",
+      overrideGeminiKey,
     });
 
     return NextResponse.json(out);

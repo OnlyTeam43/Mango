@@ -7,6 +7,7 @@ import type {
   CrmPlatformState,
   CrmRole,
 } from "@/types/crmPlatform";
+import { generateWithLlm } from "./llmAdapter";
 import { generateGroundedHumanReply } from "./memoryGuardrail";
 import { NODE_AGENTS } from "./nodes";
 import {
@@ -20,6 +21,7 @@ export interface RunMainAgentInput {
   state: CrmPlatformState;
   userRole?: CrmRole;
   userName?: string;
+  overrideGeminiKey?: string;
 }
 
 export interface RunMainAgentOutput {
@@ -116,6 +118,7 @@ export async function runMainAgentCommand(
         docs: nextState.knowledgeDocs,
         channel: contact.source,
         instruction: prompt,
+        overrideGeminiKey: params.overrideGeminiKey,
       });
 
       const approvalItem: CrmApprovalItem = {
@@ -242,13 +245,35 @@ export async function runMainAgentCommand(
       "en-IN"
     )}** in attributed revenue (${route.detail}). Bulk sends always require 1-click human approval.`;
   } else {
-    // Natural-language analytics + general CRM assistant
+    // Natural-language analytics + Gemini CRM Main Agent assistant
     const report = answerNaturalLanguageReport(nextState, prompt);
+    const crmContext = [
+      `Company: ${nextState.brandProfile.companyName || "Not configured yet"}`,
+      `Contacts: ${nextState.contacts.length}, Deals: ${nextState.deals.length}, Open tickets: ${
+        nextState.tickets.filter((t) => t.status !== "resolved").length
+      }`,
+      `Pipeline Summary: ${report.headline} — ${report.rows
+        .map((r) => `${r.label}: ${r.value}`)
+        .join(" | ")}`,
+    ].join("\n");
+
+    const llmOut = await generateWithLlm({
+      systemPrompt:
+        "You are MangoLeads CRM Main Agent. Answer concisely using ONLY the live CRM facts and Brand Memory provided. Do not invent contacts, metrics, or deals.",
+      userPrompt: `${crmContext}\n\nUser request: ${prompt}`,
+      preferredProvider: "gemini",
+      overrideGeminiKey: params.overrideGeminiKey,
+      temperature: 0.35,
+      maxTokens: 350,
+    });
+
     steps.push({
       tool: "generate_report",
       delegatedTo: "main",
       status: "ok",
-      detail: `Queried CRM warehouse: ${report.headline}`,
+      detail: llmOut
+        ? `Answered via ${llmOut.providerUsed} (${llmOut.modelUsed})`
+        : `Queried CRM warehouse: ${report.headline}`,
     });
     newAudits.push({
       id: generateId("aud"),
@@ -260,9 +285,11 @@ export async function runMainAgentCommand(
       piiRedacted: true,
       createdAt: now,
     });
-    replySummary = `**${report.headline}**\n${report.rows
-      .map((r) => `• ${r.label}: **${r.value}**`)
-      .join("\n")}`;
+    replySummary =
+      llmOut?.text ??
+      `**${report.headline}**\n${report.rows
+        .map((r) => `• ${r.label}: **${r.value}**`)
+        .join("\n")}`;
   }
 
   const userMsg: CrmAgentMessage = {

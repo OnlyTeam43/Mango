@@ -188,9 +188,15 @@ object MangoApiClient {
                     val contact = json.optJSONObject("contact")
                     val aiScore = contact?.optInt("aiScore", 0) ?: 0
                     val sentiment = contact?.optString("sentiment", "neutral") ?: "neutral"
-                    val drafted = json.optString("draftedReply", "")
+                    var drafted = json.optString("draftedReply", "")
+                    val providerUsed = json.optString("providerUsed", "")
                     val persisted = json.optBoolean("persistedToCloud", false)
                     val summary = contact?.optString("summary", "") ?: ""
+
+                    if (geminiKey.isNotBlank() && (drafted.isBlank() || providerUsed.contains("sandbox"))) {
+                        val direct = callGeminiDirect(geminiKey, contactName, channel, visibleMessages)
+                        if (!direct.isNullOrBlank()) drafted = direct
+                    }
 
                     // Save/update directly into Android Contacts list too
                     MangoBotState.upsertContact(
@@ -202,7 +208,7 @@ object MangoApiClient {
                             phone = phone ?: contact?.optString("phone") ?: "",
                             socialDetail = instagramHandle ?: contact?.optString("instagramHandle") ?: "",
                             about = summary.ifBlank { visibleMessages.lastOrNull()?.text ?: "" },
-                            approxDealPrice = "23988",
+                            approxDealPrice = contact?.optString("approxDealPrice", "")?.takeIf { it != "0" } ?: "",
                             socialTag = if (channel.contains("instagram")) "Instagram DM" else "WhatsApp"
                         )
                     )
@@ -215,19 +221,134 @@ object MangoApiClient {
                             sentiment = sentiment,
                             draftedReply = drafted,
                             persistedToCloud = persisted,
-                            statusText = if (persisted) "Saved & Ready" else "Draft Ready"
+                            statusText = if (persisted) "Synced & Gemini Ready" else "Draft Ready"
+                        )
+                    }
+                } else {
+                    val direct = if (geminiKey.isNotBlank()) {
+                        callGeminiDirect(geminiKey, contactName, channel, visibleMessages)
+                    } else null
+                    if (!direct.isNullOrBlank()) {
+                        MangoBotState.upsertContact(
+                            context,
+                            MobileContact(
+                                id = "c_${contactName.hashCode()}",
+                                name = contactName,
+                                phone = phone ?: "",
+                                socialDetail = instagramHandle ?: "",
+                                about = visibleMessages.lastOrNull()?.text ?: "",
+                                approxDealPrice = "",
+                                socialTag = if (channel.contains("instagram")) "Instagram DM" else "WhatsApp"
+                            )
+                        )
+                        MangoBotState.updateSnapshot {
+                            it.copy(
+                                contactName = contactName,
+                                channel = channel,
+                                draftedReply = direct,
+                                statusText = "Gemini Draft Ready (Local)"
+                            )
+                        }
+                    } else {
+                        MangoBotState.updateSnapshot {
+                            it.copy(statusText = "Sync HTTP $code")
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                val direct = if (geminiKey.isNotBlank()) {
+                    callGeminiDirect(geminiKey, contactName, channel, visibleMessages)
+                } else null
+                if (!direct.isNullOrBlank()) {
+                    MangoBotState.upsertContact(
+                        context,
+                        MobileContact(
+                            id = "c_${contactName.hashCode()}",
+                            name = contactName,
+                            phone = phone ?: "",
+                            socialDetail = instagramHandle ?: "",
+                            about = visibleMessages.lastOrNull()?.text ?: "",
+                            approxDealPrice = "",
+                            socialTag = if (channel.contains("instagram")) "Instagram DM" else "WhatsApp"
+                        )
+                    )
+                    MangoBotState.updateSnapshot {
+                        it.copy(
+                            contactName = contactName,
+                            channel = channel,
+                            draftedReply = direct,
+                            statusText = "Gemini Draft Ready (Offline Server)"
                         )
                     }
                 } else {
                     MangoBotState.updateSnapshot {
-                        it.copy(statusText = "Sync HTTP $code")
+                        it.copy(statusText = "Offline: ${e.message ?: "check network"}")
                     }
-                }
-            } catch (e: Exception) {
-                MangoBotState.updateSnapshot {
-                    it.copy(statusText = "Offline: ${e.message ?: "check network"}")
                 }
             }
         }
+    }
+
+    private fun callGeminiDirect(
+        apiKey: String,
+        contactName: String,
+        channel: String,
+        visibleMessages: List<ChatScreenMessage>
+    ): String? {
+        val models = listOf("gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3-flash-preview")
+        val transcript = visibleMessages.takeLast(8).joinToString("\n") { "${it.sender}: ${it.text}" }
+        val prompt = """
+            You are a helpful human sales/support assistant replying on $channel.
+            Lead name: $contactName
+            Recent chat messages:
+            $transcript
+
+            Write one warm, concise, human-sounding reply (1-3 short sentences). Do not invent pricing or promises not present in the chat. Output ONLY the reply text.
+        """.trimIndent()
+
+        for (model in models) {
+            val out = runCatching {
+                val url = URL("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=${java.net.URLEncoder.encode(apiKey.trim(), "UTF-8")}")
+                val conn = (url.openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 10000
+                    readTimeout = 15000
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json")
+                }
+                val payload = JSONObject().apply {
+                    put("contents", JSONArray().apply {
+                        put(JSONObject().apply {
+                            put("role", "user")
+                            put("parts", JSONArray().apply {
+                                put(JSONObject().apply { put("text", prompt) })
+                            })
+                        })
+                    })
+                    put("generationConfig", JSONObject().apply {
+                        put("temperature", 0.45)
+                        put("maxOutputTokens", 220)
+                    })
+                }
+                OutputStreamWriter(conn.outputStream).use { it.write(payload.toString()) }
+                val code = conn.responseCode
+                if (code !in 200..299) return@runCatching null
+                val resp = BufferedReader(InputStreamReader(conn.inputStream)).use { it.readText() }
+                val json = JSONObject(resp)
+                val parts = json.optJSONArray("candidates")
+                    ?.optJSONObject(0)
+                    ?.optJSONObject("content")
+                    ?.optJSONArray("parts")
+                val sb = StringBuilder()
+                if (parts != null) {
+                    for (i in 0 until parts.length()) {
+                        sb.append(parts.optJSONObject(i)?.optString("text", "") ?: "")
+                    }
+                }
+                sb.toString().trim().ifBlank { null }
+            }.getOrNull()
+            if (!out.isNullOrBlank()) return out
+        }
+        return null
     }
 }

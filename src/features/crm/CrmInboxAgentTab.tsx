@@ -60,6 +60,16 @@ export function CrmInboxAgentTab({
 
   const latestAgentReply = state.agentMessages[state.agentMessages.length - 1];
 
+  const getBrowserGeminiHeaders = (): Record<string, string> => {
+    const key =
+      typeof window !== "undefined"
+        ? window.localStorage.getItem("mango_gemini_api_key")?.trim() || ""
+        : "";
+    return key
+      ? { "Content-Type": "application/json", "x-gemini-api-key": key }
+      : { "Content-Type": "application/json" };
+  };
+
   const handleRunAgent = async (e: React.FormEvent) => {
     e.preventDefault();
     const prompt = agentPrompt.trim();
@@ -68,7 +78,7 @@ export function CrmInboxAgentTab({
     try {
       const res = await fetch("/api/crm/agent/chat", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: getBrowserGeminiHeaders(),
         body: JSON.stringify({ mode: "command", prompt, state }),
       });
       if (res.ok) {
@@ -97,7 +107,7 @@ export function CrmInboxAgentTab({
     try {
       const res = await fetch("/api/crm/agent/chat", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: getBrowserGeminiHeaders(),
         body: JSON.stringify({
           mode: "draft_reply",
           contactId: activeContact.id,
@@ -314,6 +324,11 @@ export function CrmInboxAgentTab({
           </div>
 
           <div className="divide-y divide-[var(--border-subtle)]">
+            {filteredContacts.length === 0 && (
+              <div className="px-4 py-8 text-center text-xs text-[var(--text-secondary)]">
+                No conversations yet. Add a lead in Contacts or open WhatsApp/IG with the Bot enabled.
+              </div>
+            )}
             {filteredContacts.map((c) => {
               const meta = CHANNEL_META[c.source];
               const isSelected = activeContact?.id === c.id;

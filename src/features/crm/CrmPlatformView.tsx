@@ -180,11 +180,11 @@ export function CrmPlatformView() {
               setState(fresh);
               setSelectedContactId(fresh.contacts[0]?.id ?? null);
             }}
-            title="Reset demo data"
+            title="Clear CRM workspace"
             className="inline-flex h-7 items-center gap-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
           >
             <RotateCcw className="h-3 w-3" aria-hidden="true" />
-            <span>Reset</span>
+            <span>Clear</span>
           </button>
         </div>
       </div>

@@ -78,29 +78,22 @@ object MangoBotState {
         listener(getNotes(context))
     }
 
-    private fun starterNotes(): List<MobileNote> = listOf(
-        MobileNote(
-            id = "n_1",
-            title = "Sales Call & WhatsApp Playbook",
-            body = "# Daily Lead Routine\n## Qualification Steps\n[ ] Check unread Instagram & WhatsApp leads\n[x] Set up Brand Memory pricing rules\n==Important: Confirm budget before booking demo==",
-            fontFamily = "sans",
-            updatedAt = "Today"
-        )
-    )
-
     fun getNotes(context: Context): List<MobileNote> {
         val raw = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
             .getString(KEY_NOTES_JSON, null)
-        if (raw.isNullOrBlank()) return starterNotes()
+        if (raw.isNullOrBlank()) return emptyList()
         return runCatching {
             val arr = JSONArray(raw)
             val list = mutableListOf<MobileNote>()
             for (i in 0 until arr.length()) {
                 val obj = arr.getJSONObject(i)
+                val id = obj.optString("id")
+                val title = obj.optString("title")
+                if (id == "n_1" && title == "Sales Call & WhatsApp Playbook") continue
                 list.add(
                     MobileNote(
-                        id = obj.optString("id"),
-                        title = obj.optString("title"),
+                        id = id,
+                        title = title,
                         body = obj.optString("body"),
                         fontFamily = obj.optString("fontFamily", "sans"),
                         updatedAt = obj.optString("updatedAt", "Today")
@@ -108,7 +101,7 @@ object MangoBotState {
                 )
             }
             list
-        }.getOrElse { starterNotes() }
+        }.getOrElse { emptyList() }
     }
 
     fun saveNotes(context: Context, list: List<MobileNote>) {
@@ -148,43 +141,27 @@ object MangoBotState {
         for (l in listeners) l(next)
     }
 
-    private fun starterContacts(): List<MobileContact> = listOf(
-        MobileContact(
-            id = "c_ananya",
-            name = "Ananya Sharma",
-            phone = "+919820144120",
-            socialDetail = "@ananya.glowstudio",
-            about = "Glow Studio D2C · Wants IG DM to WhatsApp reply flow",
-            approxDealPrice = "49990",
-            socialTag = "Instagram DM"
-        ),
-        MobileContact(
-            id = "c_rohan",
-            name = "Rohan Malhotra",
-            phone = "+919811277091",
-            socialDetail = "@fitpulse.coaching",
-            about = "FitPulse · Meta Click-to-WhatsApp ads lead qualification",
-            approxDealPrice = "47990",
-            socialTag = "WhatsApp"
-        )
-    )
-
     fun getContacts(context: Context): List<MobileContact> {
         val raw = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
             .getString(KEY_CONTACTS_JSON, null)
-        if (raw.isNullOrBlank()) return starterContacts()
+        if (raw.isNullOrBlank()) return emptyList()
         return runCatching {
             val arr = JSONArray(raw)
             val list = mutableListOf<MobileContact>()
             for (i in 0 until arr.length()) {
                 val obj = arr.getJSONObject(i)
+                val id = obj.optString("id")
+                val about = obj.optString("about")
+                if ((id == "c_ananya" && about.contains("Glow Studio")) ||
+                    (id == "c_rohan" && about.contains("FitPulse"))
+                ) continue
                 list.add(
                     MobileContact(
-                        id = obj.optString("id"),
+                        id = id,
                         name = obj.optString("name"),
                         phone = obj.optString("phone"),
                         socialDetail = obj.optString("socialDetail"),
-                        about = obj.optString("about"),
+                        about = about,
                         approxDealPrice = obj.optString("approxDealPrice"),
                         socialTag = obj.optString("socialTag", "WhatsApp"),
                         avatarPath = obj.optString("avatarPath", "")
@@ -192,7 +169,7 @@ object MangoBotState {
                 )
             }
             list
-        }.getOrElse { starterContacts() }
+        }.getOrElse { emptyList() }
     }
 
     fun saveContacts(context: Context, list: List<MobileContact>) {

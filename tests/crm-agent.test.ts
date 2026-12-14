@@ -17,6 +17,98 @@ import {
   redactPii,
 } from "../src/lib/crm/agents/tools";
 import { cloneStarterCrmState } from "../src/lib/crm/seedData";
+import type { CrmPlatformState } from "../src/types/crmPlatform";
+
+function createTestCrmState(): CrmPlatformState {
+  const base = cloneStarterCrmState();
+  const fiveDaysAgo = new Date(Date.now() - 5 * 24 * 3600 * 1000).toISOString();
+  const nowIso = new Date().toISOString();
+  return {
+    ...base,
+    brandProfile: {
+      ...base.brandProfile,
+      companyName: "TestCo",
+      industry: "SaaS",
+      pricingRules: "Starter plan is ₹1,999/mo.",
+      voice: {
+        ...base.brandProfile.voice,
+        bannedWords: ["synergy", "revolutionary"],
+      },
+    },
+    knowledgeDocs: [
+      {
+        id: "kdoc_test",
+        title: "Onboarding Guide",
+        sourceType: "upload",
+        sourceRef: "test.md",
+        content:
+          "Instagram webhook verify token setup takes 5 minutes. Starter plan pricing is ₹1,999/mo.",
+        chunkCount: 1,
+        updatedAt: nowIso,
+      },
+    ],
+    contacts: [
+      {
+        id: "con_test_1",
+        name: "Test Lead",
+        email: "lead@example.com",
+        phone: "+91 98201 44120",
+        instagramHandle: "@test.lead",
+        whatsappHandle: "+91 98201 44120",
+        company: "Acme Co",
+        role: "Founder",
+        location: "Mumbai",
+        source: "instagram_dm",
+        campaignName: "Test Campaign",
+        tags: ["Test"],
+        customFields: {},
+        aiScore: 80,
+        aiScoreBreakdown: { fit: 28, engagement: 26, intent: 26, explanation: "High fit" },
+        assignedToId: "owner_1",
+        consentMarketing: true,
+        consentUpdatedAt: fiveDaysAgo,
+        autoReplyEnabled: true,
+        memory: {
+          summary: "Asked about pricing.",
+          preferences: ["Engaged via Instagram"],
+          objections: [],
+          pastPurchases: [],
+          sentiment: "positive",
+          lastUpdatedAt: fiveDaysAgo,
+        },
+        messages: [
+          {
+            id: "msg_t1",
+            sender: "lead",
+            channel: "instagram_dm",
+            text: "Hi, what is the monthly pricing?",
+            createdAt: fiveDaysAgo,
+          },
+        ],
+        timeline: [],
+        createdAt: fiveDaysAgo,
+        updatedAt: fiveDaysAgo,
+      },
+    ],
+    deals: [
+      {
+        id: "deal_lost_1",
+        title: "Lost Deal Test",
+        contactId: "con_test_1",
+        stageId: "lost",
+        value: 1999,
+        probability: 0,
+        expectedCloseDate: "2026-12-01",
+        lostReason: "Budget freeze",
+        ownerId: "owner_1",
+        lastActivityAt: fiveDaysAgo,
+        stalledAlert: false,
+        createdAt: fiveDaysAgo,
+        updatedAt: fiveDaysAgo,
+      },
+    ],
+  };
+}
 
 test("Phase 1 node agents default to locked via feature flags", async () => {
   const flags = getAgentFeatureFlags();
@@ -28,7 +120,7 @@ test("Phase 1 node agents default to locked via feature flags", async () => {
   assert.equal(statuses.length, 3);
   assert.ok(statuses.every((s) => s.status === "locked" && !s.enabled));
 
-  const state = cloneStarterCrmState();
+  const state = createTestCrmState();
   const res = await NODE_AGENTS.sales_node.execute(
     { action: "qualify_lead" },
     {
@@ -44,7 +136,7 @@ test("Phase 1 node agents default to locked via feature flags", async () => {
 });
 
 test("Brand Memory RAG retrieval, banned words, and human reply grounding", async () => {
-  const state = cloneStarterCrmState();
+  const state = createTestCrmState();
   const hits = retrieveKnowledge("Instagram webhook verify token pricing", state.knowledgeDocs, 2);
   assert.ok(hits.length >= 1);
 
@@ -68,7 +160,7 @@ test("Brand Memory RAG retrieval, banned words, and human reply grounding", asyn
 });
 
 test("Omnichannel lead capture deduplicates by IG handle / email and updates memory", () => {
-  const state = cloneStarterCrmState();
+  const state = createTestCrmState();
   const first = captureInboundLead(state, {
     name: "Kiran Patel",
     instagramHandle: "@kiran.d2c",
@@ -97,7 +189,7 @@ test("Omnichannel lead capture deduplicates by IG handle / email and updates mem
 });
 
 test("Duplicate detection + merge, PII redaction, Main Agent command & NL report", async () => {
-  const state = cloneStarterCrmState();
+  const state = createTestCrmState();
   const dupAdded = {
     ...state,
     contacts: [

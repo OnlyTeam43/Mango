@@ -246,7 +246,8 @@ export function pickAssignee(
   team: CrmTeamMember[],
   source: CrmChannelSource,
   preferredRole: CrmRole = "sales"
-): CrmTeamMember {
+): CrmTeamMember | null {
+  if (team.length === 0) return null;
   const candidates = team.filter(
     (m) => m.role === preferredRole || m.role === "admin"
   );
@@ -258,7 +259,7 @@ export function pickAssignee(
   const ranked = (skillMatched.length > 0 ? skillMatched : pool).sort(
     (a, b) => a.activeLoad - b.activeLoad
   );
-  return ranked[0] ?? team[0];
+  return ranked[0] ?? team[0] ?? null;
 }
 
 export function captureInboundLead(
@@ -401,12 +402,12 @@ export function captureInboundLead(
       payload.source === "whatsapp" ? payload.phone?.trim() : undefined,
     company: (payload.company ?? "").trim(),
     role: "Lead",
-    location: (payload.location ?? "India").trim(),
+    location: (payload.location ?? "").trim(),
     about: payload.about?.trim() || undefined,
     approxDealPrice:
       typeof payload.approxDealPrice === "number" && payload.approxDealPrice > 0
         ? payload.approxDealPrice
-        : 23988,
+        : 0,
     source: payload.source,
     campaignName: payload.campaignName,
     tags: [payload.source, "New"],
@@ -418,7 +419,7 @@ export function captureInboundLead(
       intent: score.intent,
       explanation: score.explanation,
     },
-    assignedToId: assignee.id,
+    assignedToId: assignee?.id ?? "owner",
     consentMarketing: true,
     consentUpdatedAt: now,
     autoReplyEnabled: true,
@@ -428,7 +429,9 @@ export function captureInboundLead(
       {
         id: generateId("tl"),
         type: "chat",
-        summary: `Captured via ${payload.source} and auto-assigned to ${assignee.name}`,
+        summary: assignee
+          ? `Captured via ${payload.source} and auto-assigned to ${assignee.name}`
+          : `Captured via ${payload.source}`,
         createdAt: now,
         actor: "Auto Capture",
       },
@@ -442,12 +445,12 @@ export function captureInboundLead(
     title: `${created.company || created.name} — Inbound ${payload.source}`,
     contactId: created.id,
     stageId: "new_lead",
-    value: created.approxDealPrice ?? 23988,
+    value: created.approxDealPrice ?? 0,
     probability: 15,
     expectedCloseDate: new Date(Date.now() + 14 * 86400000)
       .toISOString()
       .slice(0, 10),
-    ownerId: assignee.id,
+    ownerId: assignee?.id ?? "owner",
     lastActivityAt: now,
     stalledAlert: false,
     createdAt: now,

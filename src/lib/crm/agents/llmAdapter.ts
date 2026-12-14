@@ -50,37 +50,61 @@ async function callGemini(
   maxTokens = 700,
   overrideKey?: string
 ): Promise<LlmGenerateResponse | null> {
-  const apiKey = overrideKey?.trim() || process.env.GEMINI_API_KEY;
+  const apiKey = overrideKey?.trim() || process.env.GEMINI_API_KEY?.trim();
   if (!apiKey) return null;
-  const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-    model
-  )}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
-  const res = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      systemInstruction: { parts: [{ text: systemPrompt }] },
-      contents: [{ role: "user", parts: [{ text: userPrompt }] }],
-      generationConfig: {
-        temperature,
-        maxOutputTokens: maxTokens,
-      },
-    }),
-  });
+  const candidateModels = Array.from(
+    new Set([
+      process.env.GEMINI_MODEL?.trim() || "gemini-3.5-flash-lite",
+      "gemini-3.5-flash-lite",
+      "gemini-3.8-flash",
+      "gemini-3-flash-preview",
+      "gemini-2.5-flash",
+    ])
+  );
 
-  if (!res.ok) return null;
-  const json = (await res.json()) as {
-    candidates?: { content?: { parts?: { text?: string }[] } }[];
-  };
-  const text = json.candidates?.[0]?.content?.parts
-    ?.map((p) => p.text ?? "")
-    .join("")
-    .trim();
+  for (const model of candidateModels) {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+      model
+    )}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
-  if (!text) return null;
-  return { text, providerUsed: "gemini", modelUsed: model };
+    try {
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: systemPrompt }] },
+          contents: [{ role: "user", parts: [{ text: userPrompt }] }],
+          generationConfig: {
+            temperature,
+            maxOutputTokens: maxTokens,
+          },
+        }),
+      });
+
+      if (!res.ok) {
+        // Try next available Gemini model on 404/unsupported model errors
+        if (res.status === 404 || res.status === 400) continue;
+        return null;
+      }
+
+      const json = (await res.json()) as {
+        candidates?: { content?: { parts?: { text?: string }[] } }[];
+      };
+      const text = json.candidates?.[0]?.content?.parts
+        ?.map((p) => p.text ?? "")
+        .join("")
+        .trim();
+
+      if (text) {
+        return { text, providerUsed: "gemini", modelUsed: model };
+      }
+    } catch {
+      continue;
+    }
+  }
+
+  return null;
 }
 
 async function callOpenAi(

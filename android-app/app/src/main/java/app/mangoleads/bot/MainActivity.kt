@@ -797,7 +797,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         val geminiInput = EditText(this).apply {
-            hint = "Gemini API Key (AIza...)"
+            hint = "Gemini API Key (AQ... or AIza...)"
             setText(MangoBotState.getGeminiApiKey(this@MainActivity))
         }
 

@@ -23,6 +23,11 @@ export function CrmBrandMemoryTab({
   const [tone, setTone] = useState(b.voice.tone);
   const [bannedWords, setBannedWords] = useState(b.voice.bannedWords.join(", "));
   const [signature, setSignature] = useState(b.voice.signature);
+  const [geminiApiKey, setGeminiApiKey] = useState(() =>
+    typeof window !== "undefined"
+      ? window.localStorage.getItem("mango_gemini_api_key") ?? ""
+      : ""
+  );
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
 
   const [docTitle, setDocTitle] = useState("");
@@ -58,6 +63,14 @@ export function CrmBrandMemoryTab({
       updatedAt: now,
       updatedBy: "Admin",
     };
+
+    if (typeof window !== "undefined") {
+      if (geminiApiKey.trim()) {
+        window.localStorage.setItem("mango_gemini_api_key", geminiApiKey.trim());
+      } else {
+        window.localStorage.removeItem("mango_gemini_api_key");
+      }
+    }
 
     onChangeState({
       ...state,
@@ -200,6 +213,19 @@ export function CrmBrandMemoryTab({
               className="mt-1 h-8 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 text-xs"
             />
           </div>
+        </div>
+
+        <div>
+          <label className="text-[11px] text-[var(--text-secondary)]">
+            Gemini API Key (gemini-3.5-flash-lite override)
+          </label>
+          <input
+            type="password"
+            value={geminiApiKey}
+            onChange={(e) => setGeminiApiKey(e.target.value)}
+            placeholder="Uses server GEMINI_API_KEY if blank (AQ... or AIza...)"
+            className="mt-1 h-8 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 text-xs"
+          />
         </div>
 
         {state.brandHistory.length > 0 && (
