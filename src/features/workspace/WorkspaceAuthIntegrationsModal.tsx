@@ -9,7 +9,8 @@ import {
   LogOut,
   Plus,
   RefreshCw,
-  ShieldCheck,
+  Settings,
+  Sparkles,
   Trash2,
   X,
 } from "lucide-react";
@@ -40,6 +41,7 @@ interface WorkspaceAuthIntegrationsModalProps {
   open: boolean;
   onClose: () => void;
   userEmail: string | null;
+  isPro?: boolean;
   syncStatus: SyncStatus;
   onSyncCompleted: () => Promise<void>;
   onPullCloud: () => Promise<void>;
@@ -51,6 +53,7 @@ export function WorkspaceAuthIntegrationsModal({
   open,
   onClose,
   userEmail,
+  isPro = false,
   syncStatus,
   onSyncCompleted,
   onPullCloud,
@@ -266,24 +269,25 @@ export function WorkspaceAuthIntegrationsModal({
             {/* Header */}
             <div className="flex items-start justify-between gap-4">
               <div className="flex items-center gap-3">
-                <span className="inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-[#FF9F0A]/15 text-[#FF9F0A]">
+                <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-[#FF9F0A]/15 text-[#FF9F0A]">
                   {tab === "account" ? (
-                    <Cloud className="h-5 w-5" aria-hidden="true" />
+                    <Settings className="h-5 w-5" aria-hidden="true" />
                   ) : (
                     <KeyRound className="h-5 w-5" aria-hidden="true" />
                   )}
                 </span>
                 <div>
-                  <span className="inline-flex items-center gap-1 rounded-full bg-[#30D158]/15 px-2.5 py-0.5 text-[10px] font-semibold text-[#248A3D] uppercase dark:text-[#30D158]">
-                    <ShieldCheck className="h-3 w-3" aria-hidden="true" />
-                    RLS + Scoped MCP
-                  </span>
                   <h2
                     id="workspace-auth-mcp-title"
-                    className="mt-1 text-lg font-semibold text-[var(--text-primary)]"
+                    className="text-base font-semibold text-[var(--text-primary)]"
                   >
-                    Cloud Sync &amp; Cross-Platform MCP
+                    {tab === "account" ? "Workspace Settings" : "MCP Server & API Keys"}
                   </h2>
+                  <p className="text-xs text-[var(--text-secondary)]">
+                    {tab === "account"
+                      ? "Account details, subscription tier & cloud sync"
+                      : "Connect Claude, ChatGPT, Cursor & n8n"}
+                  </p>
                 </div>
               </div>
               <button
@@ -301,24 +305,25 @@ export function WorkspaceAuthIntegrationsModal({
               <button
                 type="button"
                 onClick={() => setTab("account")}
-                className={`rounded-full px-4 py-1.5 text-xs font-semibold transition ${
+                className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
                   tab === "account"
                     ? "bg-[#1D1D1F] text-[#F5F5F7] dark:bg-[#F5F5F7] dark:text-[#0B0B0F]"
                     : "border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)]"
                 }`}
               >
-                Account &amp; Sync
+                Account Details
               </button>
               <button
                 type="button"
                 onClick={handleOpenMcpTab}
-                className={`rounded-full px-4 py-1.5 text-xs font-semibold transition ${
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
                   tab === "mcp"
-                    ? "bg-[#1D1D1F] text-[#F5F5F7] dark:bg-[#F5F5F7] dark:text-[#0B0B0F]"
-                    : "border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)]"
+                    ? "bg-[#FF9F0A] text-white"
+                    : "border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-primary)]"
                 }`}
               >
-                MCP &amp; Integrations
+                <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
+                MCP
               </button>
             </div>
 
@@ -326,19 +331,33 @@ export function WorkspaceAuthIntegrationsModal({
               <div className="mt-4 space-y-4">
                 {userEmail ? (
                   <div className="space-y-4">
-                    <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-4">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div>
-                          <p className="text-xs text-[var(--text-secondary)]">
-                            Signed in as
-                          </p>
-                          <p className="text-sm font-semibold text-[var(--text-primary)]">
-                            {userEmail}
-                          </p>
+                    <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-4">
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="flex min-w-0 items-center gap-3">
+                          <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#FF9F0A] to-[#FF375F] text-sm font-bold text-white uppercase">
+                            {userEmail.slice(0, 1)}
+                          </span>
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-semibold text-[var(--text-primary)]">
+                              {userEmail}
+                            </p>
+                            <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px]">
+                              <span className="rounded bg-[#FF9F0A]/15 px-2 py-0.5 font-semibold text-[#FF9F0A]">
+                                {isPro ? "Mango Pro" : "Free Plan"}
+                              </span>
+                              <span className="text-[var(--text-secondary)] capitalize">
+                                · Sync: {syncStatus.replace("-", " ")}
+                              </span>
+                            </div>
+                          </div>
                         </div>
-                        <span className="rounded-full bg-[#FF9F0A]/15 px-3 py-1 text-xs font-semibold text-[#FF9F0A] capitalize">
-                          {syncStatus.replace("-", " ")}
-                        </span>
+                        <button
+                          type="button"
+                          onClick={handleOpenMcpTab}
+                          className="shrink-0 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-semibold text-[#FF9F0A] hover:border-[#FF9F0A]"
+                        >
+                          Open MCP →
+                        </button>
                       </div>
 
                       {syncStatus === "migration-required" && (
@@ -359,14 +378,15 @@ export function WorkspaceAuthIntegrationsModal({
                         onClick={() => void onPushCloud()}
                       >
                         <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-                        Push Local to Cloud
+                        Push to Cloud
                       </PillButton>
                       <PillButton
                         variant="outline"
                         size="sm"
                         onClick={() => void onPullCloud()}
                       >
-                        Pull from Cloud
+                        <Cloud className="h-3.5 w-3.5" aria-hidden="true" />
+                        Pull Cloud
                       </PillButton>
                       <PillButton
                         variant="ghost"
@@ -508,41 +528,88 @@ export function WorkspaceAuthIntegrationsModal({
               </div>
             ) : (
               <div className="mt-4 space-y-4">
-                <div className="space-y-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3.5 text-xs">
-                  <p className="font-semibold text-[var(--text-primary)]">
-                    Endpoints for Claude, ChatGPT, Antigravity, n8n &amp; Slack
-                  </p>
-                  {[
-                    { id: "mcp", label: "MCP HTTP (Claude / Antigravity / n8n)", val: mcpUrl },
-                    { id: "ingest", label: "REST Webhook (n8n / Slack)", val: ingestUrl },
-                    { id: "openapi", label: "OpenAPI 3.1 (ChatGPT Actions)", val: openApiUrl },
-                  ].map((ep) => (
-                    <div
-                      key={ep.id}
-                      className="flex items-center justify-between gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2"
-                    >
-                      <div className="min-w-0">
-                        <p className="text-[10px] font-semibold uppercase text-[var(--text-secondary)]">
-                          {ep.label}
+                {/* Redesigned Clean Commercial MCP Card */}
+                <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2 pb-3">
+                    <div className="flex items-center gap-2">
+                      <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-[#FF9F0A]/15 text-[#FF9F0A]">
+                        <Sparkles className="h-4 w-4" aria-hidden="true" />
+                      </span>
+                      <div>
+                        <p className="text-xs font-semibold text-[var(--text-primary)]">
+                          Mango MCP Connector
                         </p>
-                        <p className="truncate font-mono text-[11px] text-[var(--text-primary)]">
-                          {ep.val}
+                        <p className="text-[11px] text-[var(--text-secondary)]">
+                          JSON-RPC 2.0 + OAuth / Bearer token
                         </p>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => void copyText(ep.id, ep.val)}
-                        aria-label={`Copy ${ep.label}`}
-                        className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[#FF9F0A]"
-                      >
-                        {copiedId === ep.id ? (
-                          <Check className="h-3.5 w-3.5 text-[#30D158]" />
-                        ) : (
-                          <Copy className="h-3.5 w-3.5" />
-                        )}
-                      </button>
                     </div>
-                  ))}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void copyText(
+                          "mcp-json",
+                          JSON.stringify(
+                            {
+                              mcpServers: {
+                                mangoleads: {
+                                  url: mcpUrl,
+                                  headers: {
+                                    Authorization: "Bearer YOUR_MANGO_MCP_KEY",
+                                  },
+                                },
+                              },
+                            },
+                            null,
+                            2
+                          )
+                        )
+                      }
+                      className="inline-flex items-center gap-1 rounded-lg bg-[#1D1D1F] px-2.5 py-1 text-[11px] font-semibold text-white dark:bg-[#F5F5F7] dark:text-[#0B0B0F]"
+                    >
+                      {copiedId === "mcp-json" ? (
+                        <Check className="h-3 w-3 text-[#30D158]" />
+                      ) : (
+                        <Copy className="h-3 w-3" />
+                      )}
+                      {copiedId === "mcp-json" ? "Copied JSON" : "Copy Config JSON"}
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-2">
+                    {[
+                      { id: "mcp", label: "MCP URL", val: mcpUrl },
+                      { id: "ingest", label: "Webhook", val: ingestUrl },
+                      { id: "openapi", label: "OpenAPI 3.1", val: openApiUrl },
+                    ].map((ep) => (
+                      <div
+                        key={ep.id}
+                        className="flex items-center justify-between gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs"
+                      >
+                        <div className="flex min-w-0 items-center gap-2">
+                          <span className="w-16 shrink-0 text-[10px] font-semibold uppercase text-[var(--text-secondary)]">
+                            {ep.label}
+                          </span>
+                          <span className="truncate font-mono text-[11px] text-[var(--text-primary)]">
+                            {ep.val}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => void copyText(ep.id, ep.val)}
+                          aria-label={`Copy ${ep.label}`}
+                          className="inline-flex h-7 shrink-0 items-center gap-1 rounded border border-[var(--border-subtle)] px-2 text-[10px] font-medium text-[var(--text-secondary)] hover:text-[#FF9F0A]"
+                        >
+                          {copiedId === ep.id ? (
+                            <Check className="h-3 w-3 text-[#30D158]" />
+                          ) : (
+                            <Copy className="h-3 w-3" />
+                          )}
+                          <span>{copiedId === ep.id ? "Copied" : "Copy"}</span>
+                        </button>
+                      </div>
+                    ))}
+                  </div>
                 </div>
 
                 {!userEmail ? (

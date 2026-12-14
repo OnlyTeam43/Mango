@@ -29,26 +29,28 @@ export function MangoLogo({
         )}
         style={{
           background:
-            "linear-gradient(135deg, #FFB340 0%, #FF9F0A 32%, #FF6B4A 68%, #FF375F 100%)",
+            "linear-gradient(135deg, #FFB340 0%, #FF9F0A 35%, #FF6B4A 72%, #FF375F 100%)",
           boxShadow: "0 6px 18px -6px rgba(255, 107, 74, 0.55)",
         }}
       >
         <svg
-          viewBox="0 0 24 24"
+          viewBox="0 0 64 64"
           fill="none"
-          className="h-[62%] w-[62%] text-white"
+          className="h-[72%] w-[72%]"
           aria-hidden="true"
         >
           <path
-            d="M14.5 3.5c1.8 0 3.2.9 3.8 2.1-1.7.4-3.1-.1-3.8-2.1Z"
-            fill="currentColor"
-            fillOpacity="0.9"
+            d="M14 48V22c0-2.1 2.5-3.2 4.1-1.7L32 33.4l13.9-13.1c1.6-1.5 4.1-.4 4.1 1.7V48"
+            stroke="#FFFFFF"
+            strokeWidth="7"
+            strokeLinecap="round"
+            strokeLinejoin="round"
           />
           <path
-            d="M12.3 6.2c3.5 0 6.2 2.4 6.2 6.2 0 4.2-3.1 7.9-7 7.9-2.8 0-4.9-1.7-5.6-4.2-.8-2.7.5-6.1 2.7-8.1 1-.9 2.3-1.8 3.7-1.8Z"
-            fill="currentColor"
+            d="M36 10c4.2 0 7.6 2 9.1 5.1-4 1-7.4-.2-9.1-5.1Z"
+            fill="#FFFFFF"
+            fillOpacity="0.95"
           />
-          <circle cx="14.2" cy="11.2" r="1.4" fill="#FF6B4A" fillOpacity="0.55" />
         </svg>
       </span>
       {showWordmark && (

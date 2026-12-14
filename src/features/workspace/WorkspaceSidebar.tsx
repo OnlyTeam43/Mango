@@ -8,10 +8,10 @@ import {
   Calendar,
   Crown,
   FileText,
-  KeyRound,
   LayoutGrid,
   Lock,
   Rocket,
+  Settings,
   Users,
   X,
 } from "lucide-react";
@@ -241,7 +241,7 @@ export function WorkspaceSidebar({
         )}
       </div>
 
-      {/* Bottom Account Card */}
+      {/* Bottom Settings Trigger (No Gmail displayed in sidebar) */}
       <div className="mt-6 space-y-2 border-t border-[var(--border-subtle)] pt-4">
         <button
           type="button"
@@ -252,18 +252,14 @@ export function WorkspaceSidebar({
           className="flex min-h-[44px] w-full items-center gap-2.5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-left transition hover:border-[var(--border-strong)]"
         >
           <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#FF9F0A]/15 text-[#FF9F0A]">
-            <KeyRound className="h-4 w-4" aria-hidden="true" />
+            <Settings className="h-4 w-4" aria-hidden="true" />
           </span>
           <div className="min-w-0">
             <p className="truncate text-xs font-semibold text-[var(--text-primary)]">
-              {userEmail ?? "Sign In & MCP"}
+              Settings
             </p>
             <p className="truncate text-[11px] text-[var(--text-secondary)]">
-              {userEmail
-                ? isPro
-                  ? "Pro Active · Cloud Sync"
-                  : "Free Plan · Cloud Sync"
-                : "Sign in for Mango Space & Notes"}
+              {userEmail ? "User Profile · MCP Keys" : "Sign In · MCP Keys"}
             </p>
           </div>
         </button>

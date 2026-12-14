@@ -719,7 +719,7 @@ export function WorkspaceClient() {
                 onClick={() => setSignInOpen(true)}
                 className="inline-flex h-9 items-center rounded-lg bg-[#1D1D1F] px-3.5 text-xs font-semibold text-[#F5F5F7] transition hover:opacity-90 dark:bg-[#F5F5F7] dark:text-[#0B0B0F]"
               >
-                {userEmail ? "Account & MCP" : "Sign In"}
+                {userEmail ? "Settings" : "Sign In"}
               </button>
             </div>
           </div>
@@ -883,6 +883,7 @@ export function WorkspaceClient() {
         open={signInOpen}
         onClose={() => setSignInOpen(false)}
         userEmail={userEmail}
+        isPro={isPro}
         syncStatus={syncStatus}
         onSyncCompleted={pullFromCloud}
         onPullCloud={pullFromCloud}
