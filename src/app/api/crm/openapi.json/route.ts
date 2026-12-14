@@ -20,6 +20,13 @@ export async function GET() {
       "/api/crm/leads/capture": {
         post: { summary: "Capture & deduplicate inbound lead from Website forms, Meta Ads, Google Ads, Social, or API" },
       },
+      "/api/crm/copilot/analyze": {
+        post: { summary: "Analyze open WhatsApp/Instagram chat screen, persist lead + memory to DB, and return human draft reply" },
+      },
+      "/api/crm/state": {
+        get: { summary: "Load persistent CRM workspace state (session or Bearer pairing token)" },
+        put: { summary: "Save persistent CRM workspace state" },
+      },
       "/api/crm/webhooks/instagram": {
         get: { summary: "Meta Instagram Graph webhook verification challenge" },
         post: { summary: "Ingest Instagram DM/Comment and draft Brand-Memory human reply" },

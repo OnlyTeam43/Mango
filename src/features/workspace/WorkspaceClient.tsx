@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useSearchParams } from "next/navigation";
-import { Crown, Lock, Menu, Search, ShieldCheck } from "lucide-react";
+import { Bot, Crown, Lock, Menu, Search, ShieldCheck } from "lucide-react";
 import { ComingSoonModal } from "@/components/ui/ComingSoonModal";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { MangoLogo } from "@/components/ui/MangoLogo";
@@ -34,6 +34,7 @@ import {
 } from "@/features/directory/seedData";
 import { MangoSpaceView } from "@/features/mango-space/MangoSpaceView";
 import { CrmPlatformView } from "@/features/crm/CrmPlatformView";
+import { CrmBotView } from "@/features/crm/CrmBotView";
 import {
   loadPillarPlans,
   savePillarPlans,
@@ -215,6 +216,7 @@ function parseSectionParam(value: string | null): ActiveWorkspaceSection {
     value === "directory" ||
     value === "notes" ||
     value === "crm" ||
+    value === "bot" ||
     value === "calendar-files"
   ) {
     return value;
@@ -278,6 +280,7 @@ export function WorkspaceClient() {
     useState<ActiveWorkspaceSection | null>(null);
   const activeSection = manualSection ?? initialSection;
   const [desktopSidebarOpen, setDesktopSidebarOpen] = useState(true);
+  const [botBubbleEnabled, setBotBubbleEnabled] = useState(true);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [upcomingModal, setUpcomingModal] = useState<UpcomingModule | null>(
     null
@@ -586,6 +589,8 @@ export function WorkspaceClient() {
       ? "Mango Space"
       : activeSection === "crm"
       ? "CRM"
+      : activeSection === "bot"
+      ? "Bot"
       : activeSection === "directory"
       ? "Directory"
       : activeSection === "notes"
@@ -784,6 +789,11 @@ export function WorkspaceClient() {
             <NotesDocsView docs={docs} onChangeDocs={updateDocs} />
           ) : activeSection === "crm" ? (
             <CrmPlatformView />
+          ) : activeSection === "bot" ? (
+            <CrmBotView
+              botBubbleEnabled={botBubbleEnabled}
+              onToggleBotBubble={setBotBubbleEnabled}
+            />
           ) : activeSection === "calendar-files" ? (
             <CalendarFilesView
               events={calendarEvents}
@@ -840,6 +850,20 @@ export function WorkspaceClient() {
         onPushCloud={pushToCloud}
         onSignOut={handleSignOut}
       />
+
+      {userEmail && botBubbleEnabled && (
+        <button
+          type="button"
+          onClick={() =>
+            setManualSection(activeSection === "bot" ? "crm" : "bot")
+          }
+          title="MangoLeads Bot Copilot"
+          className="fixed right-5 bottom-5 z-40 inline-flex h-12 items-center gap-2 rounded-full bg-gradient-to-r from-[#FF9F0A] via-[#FF6B4A] to-[#FF375F] px-4 text-xs font-semibold text-white shadow-[0_12px_28px_-8px_rgba(255,107,74,0.65)] transition hover:scale-105"
+        >
+          <Bot className="h-4 w-4" aria-hidden="true" />
+          <span>Bot</span>
+        </button>
+      )}
     </div>
   );
 }

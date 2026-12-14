@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.MangoLeads" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/mango_gold</item>
+        <item name="android:statusBarColor">@color/mango_surface</item>
+    </style>
+</resources>

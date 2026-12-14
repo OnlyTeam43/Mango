@@ -1,12 +1,14 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   Bot,
   Brain,
+  Cloud,
   Inbox,
   Kanban,
   Plug,
+  RefreshCw,
   RotateCcw,
   Users,
   Workflow,
@@ -38,9 +40,76 @@ export function CrmPlatformView() {
   const [selectedContactId, setSelectedContactId] = useState<string | null>(
     state.contacts[0]?.id ?? null
   );
+  const [cloudStatus, setCloudStatus] = useState<"local" | "synced" | "syncing">("local");
+  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const skipNextSaveRef = useRef(true);
+
+  const pullCloud = useCallback(async () => {
+    setCloudStatus("syncing");
+    try {
+      const res = await fetch("/api/crm/state");
+      if (res.ok) {
+        const data = (await res.json()) as {
+          persisted?: boolean;
+          state?: CrmPlatformState;
+        };
+        if (data.persisted && data.state) {
+          skipNextSaveRef.current = true;
+          setState(data.state);
+          setCloudStatus("synced");
+          return;
+        }
+      }
+      setCloudStatus("local");
+    } catch {
+      setCloudStatus("local");
+    }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/crm/state")
+      .then((res) => (res.ok ? res.json() : null))
+      .then(
+        (
+          data: { persisted?: boolean; state?: CrmPlatformState } | null
+        ) => {
+          if (!active) return;
+          if (data?.persisted && data.state) {
+            skipNextSaveRef.current = true;
+            setState(data.state);
+            setCloudStatus("synced");
+          } else {
+            setCloudStatus("local");
+          }
+        }
+      )
+      .catch(() => {
+        if (active) setCloudStatus("local");
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     saveCrmPlatformState(state);
+    if (skipNextSaveRef.current) {
+      skipNextSaveRef.current = false;
+      return;
+    }
+    if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+    saveTimerRef.current = setTimeout(() => {
+      fetch("/api/crm/state", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ state }),
+      })
+        .then((r) => {
+          if (r.ok) setCloudStatus("synced");
+        })
+        .catch(() => {});
+    }, 650);
   }, [state]);
 
   const pendingApprovals = state.approvals.filter((a) => a.status === "pending").length;
@@ -79,7 +148,7 @@ export function CrmPlatformView() {
           })}
         </div>
 
-        <div className="flex items-center gap-3 text-[11px] text-[var(--text-secondary)]">
+        <div className="flex items-center gap-2 text-[11px] text-[var(--text-secondary)]">
           <span className="hidden items-center gap-1.5 sm:inline-flex">
             <Bot className="h-3.5 w-3.5 text-[#FF9F0A]" aria-hidden="true" />
             <span className="tabular-nums">
@@ -87,6 +156,23 @@ export function CrmPlatformView() {
               {state.deals.filter((d) => d.stageId !== "lost").length} deals
             </span>
           </span>
+          <button
+            type="button"
+            onClick={() => void pullCloud()}
+            title="Sync with Cloud DB"
+            className="inline-flex h-7 items-center gap-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 text-[11px]"
+          >
+            {cloudStatus === "syncing" ? (
+              <RefreshCw className="h-3 w-3 animate-spin text-[#FF9F0A]" />
+            ) : (
+              <Cloud
+                className={`h-3 w-3 ${
+                  cloudStatus === "synced" ? "text-[#30D158]" : "text-[var(--text-secondary)]"
+                }`}
+              />
+            )}
+            <span>{cloudStatus === "synced" ? "Synced" : "Sync"}</span>
+          </button>
           <button
             type="button"
             onClick={() => {

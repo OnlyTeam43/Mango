@@ -1,0 +1,26 @@
+{
+  "manifest_version": 3,
+  "name": "MangoLeads Bot Copilot",
+  "version": "1.0.0",
+  "description": "Floating AI Bot bubble for WhatsApp Web & Instagram Web: detects unread messages, syncs open chats to MangoLeads CRM, and drafts Brand-Memory human replies for review.",
+  "permissions": ["storage"],
+  "host_permissions": [
+    "https://mangoleads.vercel.app/*",
+    "http://localhost:3000/*"
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "MangoLeads Bot Settings"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://web.whatsapp.com/*",
+        "https://www.instagram.com/*"
+      ],
+      "js": ["content.js"],
+      "css": ["styles.css"],
+      "run_at": "document_idle"
+    }
+  ]
+}

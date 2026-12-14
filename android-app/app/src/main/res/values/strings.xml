@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">MangoLeads</string>
+    <string name="accessibility_service_desc">Reads open WhatsApp or Instagram chats only when you tap to analyze, syncs leads to MangoLeads CRM, and drafts replies for human review.</string>
+</resources>
