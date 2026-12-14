@@ -851,7 +851,7 @@ export function WorkspaceClient() {
         onSignOut={handleSignOut}
       />
 
-      {userEmail && botBubbleEnabled && (
+      {userEmail && botBubbleEnabled && typeof navigator !== "undefined" && !navigator.userAgent.includes("MangoLeadsAndroid") && (
         <button
           type="button"
           onClick={() =>
