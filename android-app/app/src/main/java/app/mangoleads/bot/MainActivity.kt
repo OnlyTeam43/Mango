@@ -1,7 +1,6 @@
 package app.mangoleads.bot
 
 import android.annotation.SuppressLint
-import android.app.AlertDialog
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Color
@@ -10,7 +9,6 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
-import android.text.InputType
 import android.view.Gravity
 import android.view.View
 import android.webkit.CookieManager
@@ -19,23 +17,24 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import android.widget.Spinner
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.google.android.material.bottomnavigation.BottomNavigationView
 import com.google.android.material.floatingactionbutton.FloatingActionButton
+import java.io.File
+import java.io.FileOutputStream
 
 class MainActivity : AppCompatActivity() {
 
@@ -56,12 +55,35 @@ class MainActivity : AppCompatActivity() {
     private lateinit var accessStatusText: TextView
     private lateinit var livePreviewText: TextView
 
+    private var pendingAvatarContact: MobileContact? = null
+
+    private val pickAvatarLauncher = registerForActivityResult(
+        ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        val target = pendingAvatarContact ?: return@registerForActivityResult
+        pendingAvatarContact = null
+        if (uri == null) return@registerForActivityResult
+
+        runCatching {
+            val avatarDir = File(filesDir, "avatars").apply { mkdirs() }
+            val outFile = File(avatarDir, "${target.id}.jpg")
+            contentResolver.openInputStream(uri)?.use { input ->
+                FileOutputStream(outFile).use { output -> input.copyTo(output) }
+            }
+            val updated = target.copy(avatarPath = outFile.absolutePath)
+            MangoBotState.upsertContact(this, updated)
+            Toast.makeText(this, "Profile photo updated!", Toast.LENGTH_SHORT).show()
+        }.onFailure {
+            Toast.makeText(this, "Could not load selected image", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     private fun dp(value: Int): Int =
         (value * resources.displayMetrics.density).toInt()
 
     private fun roundedCard(): GradientDrawable = GradientDrawable().apply {
         setColor(Color.WHITE)
-        cornerRadius = dp(16).toFloat()
+        cornerRadius = dp(14).toFloat()
         setStroke(dp(1), Color.parseColor("#E5E5EA"))
     }
 
@@ -74,9 +96,10 @@ class MainActivity : AppCompatActivity() {
             setBackgroundColor(Color.parseColor("#F5F5F7"))
         }
 
+        // Apply top & side insets only on root; BottomNavigationView handles bottom bar cleanly without double uplifting
         ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            v.setPadding(bars.left, bars.top, bars.right, 0)
             insets
         }
 
@@ -89,19 +112,10 @@ class MainActivity : AppCompatActivity() {
             )
         }
 
-        // Tab 1 (Default on App Open): Native Contacts Hub with Direct WhatsApp/Instagram & + Add Contact
         contactsFrame = buildContactsTab()
-
-        // Tab 2: Quick Notes
         notesFrame = buildNotesTab()
-
-        // Tab 3: Bot Control & Permissions
         botContainer = buildBotTab()
-
-        // Tab 4: Live Web CRM
         webView = buildWebViewTab()
-
-        // Tab 5: Pairing & Gemini Settings
         settingsContainer = buildSettingsTab()
 
         val matchParent = LinearLayout.LayoutParams(
@@ -114,12 +128,19 @@ class MainActivity : AppCompatActivity() {
         contentHost.addView(webView, matchParent)
         contentHost.addView(settingsContainer, matchParent)
 
-        // Default landing: Contacts visible first!
         contactsFrame.visibility = View.VISIBLE
         notesFrame.visibility = View.GONE
         botContainer.visibility = View.GONE
         webView.visibility = View.GONE
         settingsContainer.visibility = View.GONE
+
+        val divider = View(this).apply {
+            setBackgroundColor(Color.parseColor("#E5E5EA"))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dp(1)
+            )
+        }
 
         val navColors = ColorStateList(
             arrayOf(
@@ -128,19 +149,22 @@ class MainActivity : AppCompatActivity() {
             ),
             intArrayOf(
                 Color.parseColor("#FF9F0A"),
-                Color.parseColor("#86868B")
+                Color.parseColor("#6E6E73")
             )
         )
 
         bottomNav = BottomNavigationView(this).apply {
             setBackgroundColor(Color.WHITE)
+            elevation = 0f
+            isItemActiveIndicatorEnabled = false
             labelVisibilityMode = BottomNavigationView.LABEL_VISIBILITY_LABELED
+            itemIconSize = dp(20)
             itemIconTintList = navColors
             itemTextColor = navColors
             menu.add(0, 1, 0, "Contacts").setIcon(R.drawable.ic_nav_crm)
             menu.add(0, 2, 1, "Notes").setIcon(R.drawable.ic_nav_notes)
             menu.add(0, 3, 2, "Bot").setIcon(R.drawable.ic_nav_bot)
-            menu.add(0, 4, 3, "Web CRM").setIcon(R.drawable.ic_mango_mark)
+            menu.add(0, 4, 3, "Web").setIcon(R.drawable.ic_nav_web)
             menu.add(0, 5, 4, "Settings").setIcon(R.drawable.ic_nav_settings)
 
             setOnItemSelectedListener { item ->
@@ -154,6 +178,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         root.addView(contentHost)
+        root.addView(divider)
         root.addView(bottomNav)
         setContentView(root)
         handleAuthDeepLink(intent)
@@ -173,11 +198,57 @@ class MainActivity : AppCompatActivity() {
         )
 
         MangoBotState.addContactListener(this) { list ->
-            contactsListLayout.post { renderContactsList(list) }
+            contactsListLayout.post {
+                ContactsUiHelper.renderContacts(
+                    ctx = this,
+                    container = contactsListLayout,
+                    contacts = list,
+                    onPickAvatar = { c ->
+                        pendingAvatarContact = c
+                        pickAvatarLauncher.launch("image/*")
+                    },
+                    onSaveContact = { saved ->
+                        MangoBotState.upsertContact(this, saved)
+                        MangoApiClient.syncManualContactToCloud(this, saved)
+                        Toast.makeText(this, "Saved ${saved.name}", Toast.LENGTH_SHORT).show()
+                    },
+                    onDeleteContact = { id ->
+                        MangoBotState.saveContacts(
+                            this,
+                            MangoBotState.getContacts(this).filterNot { it.id == id }
+                        )
+                    }
+                )
+            }
         }
 
         MangoBotState.addNoteListener(this) { list ->
-            notesListLayout.post { renderNotesList(list) }
+            notesListLayout.post {
+                NotesUiHelper.renderNotes(
+                    ctx = this,
+                    container = notesListLayout,
+                    notes = list,
+                    onToggleCheckbox = { note, lineIdx, checked ->
+                        val lines = note.body.split("\n").toMutableList()
+                        if (lineIdx in lines.indices) {
+                            val t = lines[lineIdx].trimStart()
+                            if (t.startsWith("[ ] ") || t.startsWith("[x] ") || t.startsWith("[X] ")) {
+                                lines[lineIdx] = (if (checked) "[x] " else "[ ] ") + t.substring(4)
+                                MangoBotState.upsertNote(
+                                    this,
+                                    note.copy(body = lines.joinToString("\n"), updatedAt = "Updated now")
+                                )
+                            }
+                        }
+                    },
+                    onEditNote = { note ->
+                        NotesUiHelper.showRichNoteDialog(this, note) { updated ->
+                            MangoBotState.upsertNote(this, updated)
+                        }
+                    },
+                    onDeleteNote = { id -> MangoBotState.deleteNote(this, id) }
+                )
+            }
         }
 
         MangoBotState.addListener { snap ->
@@ -219,17 +290,13 @@ class MainActivity : AppCompatActivity() {
 
     private fun buildContactsTab(): FrameLayout {
         val frame = FrameLayout(this)
+        val outerCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
 
-        val outerCol = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-        }
-
-        // Clean Header Bar
         val topBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setBackgroundColor(Color.WHITE)
-            setPadding(dp(16), dp(14), dp(16), dp(14))
+            setPadding(dp(16), dp(12), dp(16), dp(12))
         }
         val titleCol = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -237,19 +304,26 @@ class MainActivity : AppCompatActivity() {
         }
         val titleTxt = TextView(this).apply {
             text = "Contacts"
-            textSize = 20f
+            textSize = 19f
             setTextColor(Color.parseColor("#1D1D1F"))
         }
         syncStatusText = TextView(this).apply {
-            text = "Ready"
+            text = "Tap any contact to view or edit"
             textSize = 11f
             setTextColor(Color.parseColor("#86868B"))
         }
         titleCol.addView(titleTxt)
         titleCol.addView(syncStatusText)
 
-        val syncBtn = Button(this).apply {
+        val syncBtn = TextView(this).apply {
             text = "Sync"
+            textSize = 12f
+            setTextColor(Color.parseColor("#1D1D1F"))
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#F5F5F7"))
+                cornerRadius = dp(8).toFloat()
+            }
+            setPadding(dp(12), dp(6), dp(12), dp(6))
             setOnClickListener {
                 syncStatusText.text = "Syncing..."
                 MangoApiClient.pullCloudContacts(this@MainActivity) { _, msg ->
@@ -263,33 +337,40 @@ class MainActivity : AppCompatActivity() {
         val scroll = ScrollView(this)
         contactsListLayout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(14), dp(12), dp(14), dp(84))
+            setPadding(dp(14), dp(12), dp(14), dp(80))
         }
         scroll.addView(contactsListLayout)
 
         outerCol.addView(topBar)
         outerCol.addView(
             scroll,
-            LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                0,
-                1f
-            )
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
         )
 
         val addFab = FloatingActionButton(this).apply {
             setImageResource(android.R.drawable.ic_input_add)
             backgroundTintList = ColorStateList.valueOf(Color.parseColor("#FF9F0A"))
             imageTintList = ColorStateList.valueOf(Color.WHITE)
-            setOnClickListener { showAddContactDialog() }
+            setOnClickListener {
+                ContactsUiHelper.showContactProfileDialog(
+                    ctx = this@MainActivity,
+                    existing = null,
+                    onPickAvatar = null,
+                    onSave = { created ->
+                        MangoBotState.upsertContact(this@MainActivity, created)
+                        MangoApiClient.syncManualContactToCloud(this@MainActivity, created)
+                        Toast.makeText(this@MainActivity, "Saved ${created.name}", Toast.LENGTH_SHORT).show()
+                    }
+                )
+            }
         }
         val fabLp = FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.WRAP_CONTENT,
             FrameLayout.LayoutParams.WRAP_CONTENT,
             Gravity.BOTTOM or Gravity.END
         ).apply {
-            marginEnd = dp(18)
-            bottomMargin = dp(18)
+            marginEnd = dp(16)
+            bottomMargin = dp(16)
         }
 
         frame.addView(
@@ -303,190 +384,64 @@ class MainActivity : AppCompatActivity() {
         return frame
     }
 
-    private fun renderContactsList(contacts: List<MobileContact>) {
-        contactsListLayout.removeAllViews()
+    private fun buildNotesTab(): FrameLayout {
+        val frame = FrameLayout(this)
+        val outerCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
 
-        if (contacts.isEmpty()) {
-            val emptyTxt = TextView(this).apply {
-                text = "No contacts yet. Tap + to add your first lead."
-                textSize = 13f
-                setTextColor(Color.parseColor("#86868B"))
-                setPadding(dp(12), dp(32), dp(12), dp(12))
-            }
-            contactsListLayout.addView(emptyTxt)
-            return
+        val topBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(Color.WHITE)
+            setPadding(dp(16), dp(12), dp(16), dp(12))
         }
-
-        contacts.forEach { contact ->
-            val card = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                background = roundedCard()
-                setPadding(dp(14), dp(14), dp(14), dp(14))
-            }
-            val cardLp = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(10) }
-
-            val topRow = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-            }
-            val nameTxt = TextView(this).apply {
-                text = contact.name
-                textSize = 15f
-                setTextColor(Color.parseColor("#1D1D1F"))
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-            }
-
-            val tagBg = GradientDrawable().apply {
-                setColor(Color.parseColor("#FFF4E0"))
-                cornerRadius = dp(8).toFloat()
-            }
-            val tagTxt = TextView(this).apply {
-                text = contact.socialTag
-                textSize = 11f
-                setTextColor(Color.parseColor("#D97706"))
-                background = tagBg
-                setPadding(dp(8), dp(3), dp(8), dp(3))
-            }
-            topRow.addView(nameTxt)
-            topRow.addView(tagTxt)
-
-            val metaParts = listOfNotNull(
-                contact.phone.ifBlank { null },
-                contact.socialDetail.ifBlank { null },
-                contact.approxDealPrice.ifBlank { null }?.let { "₹$it" }
-            )
-            val metaTxt = TextView(this).apply {
-                text = metaParts.joinToString(" · ")
-                textSize = 12f
-                setTextColor(Color.parseColor("#86868B"))
-                setPadding(0, dp(4), 0, dp(4))
-            }
-
-            card.addView(topRow)
-            if (metaParts.isNotEmpty()) card.addView(metaTxt)
-
-            if (contact.about.isNotBlank()) {
-                val aboutTxt = TextView(this).apply {
-                    text = contact.about
-                    textSize = 12f
-                    setTextColor(Color.parseColor("#1D1D1F"))
-                    setPadding(0, dp(2), 0, dp(10))
-                }
-                card.addView(aboutTxt)
-            }
-
-            val btnRow = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                setPadding(0, dp(6), 0, 0)
-            }
-
-            val waBtn = Button(this).apply {
-                text = "WhatsApp"
-                setBackgroundColor(Color.parseColor("#25D366"))
-                setTextColor(Color.WHITE)
-                textSize = 12f
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                    marginEnd = dp(8)
-                }
-                setOnClickListener { openWhatsAppDirect(contact.phone) }
-            }
-
-            val igBtn = Button(this).apply {
-                text = "Instagram"
-                setBackgroundColor(Color.parseColor("#E1306C"))
-                setTextColor(Color.WHITE)
-                textSize = 12f
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-                setOnClickListener { openInstagramDirect(contact.socialDetail) }
-            }
-
-            btnRow.addView(waBtn)
-            btnRow.addView(igBtn)
-            card.addView(btnRow)
-            contactsListLayout.addView(card, cardLp)
+        val titleTxt = TextView(this).apply {
+            text = "Notes"
+            textSize = 19f
+            setTextColor(Color.parseColor("#1D1D1F"))
         }
-    }
+        topBar.addView(titleTxt)
 
-    private fun openWhatsAppDirect(rawPhone: String) {
-        val digits = rawPhone.replace(Regex("[^\\d]"), "")
-        if (digits.isBlank()) {
-            Toast.makeText(this, "No phone number saved for this contact", Toast.LENGTH_SHORT).show()
-            return
-        }
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$digits"))
-        runCatching { startActivity(intent) }.onFailure {
-            Toast.makeText(this, "Could not open WhatsApp", Toast.LENGTH_SHORT).show()
-        }
-    }
-
-    private fun openInstagramDirect(rawHandle: String) {
-        val handle = rawHandle.trim().trimStart('@')
-        if (handle.isBlank()) {
-            Toast.makeText(this, "No Instagram handle saved for this contact", Toast.LENGTH_SHORT).show()
-            return
-        }
-        val url = if (handle.startsWith("http")) handle else "https://instagram.com/$handle"
-        runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }.onFailure {
-            Toast.makeText(this, "Could not open Instagram", Toast.LENGTH_SHORT).show()
-        }
-    }
-
-    private fun showAddContactDialog() {
-        val form = LinearLayout(this).apply {
+        val scroll = ScrollView(this)
+        notesListLayout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(14), dp(20), dp(8))
+            setPadding(dp(14), dp(12), dp(14), dp(80))
         }
+        scroll.addView(notesListLayout)
 
-        val nameInput = EditText(this).apply { hint = "Name *" }
-        val phoneInput = EditText(this).apply {
-            hint = "Phone Number (e.g. +9198...)"
-            inputType = InputType.TYPE_CLASS_PHONE
-        }
-        val socialInput = EditText(this).apply { hint = "Social Media Detail (@instagram / URL)" }
-        val aboutInput = EditText(this).apply { hint = "About / Requirement" }
-        val priceInput = EditText(this).apply {
-            hint = "Approx Deal Price (₹)"
-            inputType = InputType.TYPE_CLASS_NUMBER
-        }
-        val tags = arrayOf("Instagram DM", "WhatsApp", "Meta Ad", "Google Ad", "Website", "Other")
-        val tagSpinner = Spinner(this).apply {
-            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, tags)
-        }
+        outerCol.addView(topBar)
+        outerCol.addView(
+            scroll,
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
+        )
 
-        form.addView(nameInput)
-        form.addView(phoneInput)
-        form.addView(socialInput)
-        form.addView(aboutInput)
-        form.addView(priceInput)
-        form.addView(tagSpinner)
-
-        AlertDialog.Builder(this)
-            .setTitle("Add Contact")
-            .setView(form)
-            .setNegativeButton("Cancel", null)
-            .setPositiveButton("Save") { _, _ ->
-                val name = nameInput.text.toString().trim()
-                if (name.isEmpty()) {
-                    Toast.makeText(this, "Name is required", Toast.LENGTH_SHORT).show()
-                    return@setPositiveButton
+        val addFab = FloatingActionButton(this).apply {
+            setImageResource(android.R.drawable.ic_input_add)
+            backgroundTintList = ColorStateList.valueOf(Color.parseColor("#FF9F0A"))
+            imageTintList = ColorStateList.valueOf(Color.WHITE)
+            setOnClickListener {
+                NotesUiHelper.showRichNoteDialog(this@MainActivity, null) { created ->
+                    MangoBotState.upsertNote(this@MainActivity, created)
                 }
-                val newContact = MobileContact(
-                    id = "c_${System.currentTimeMillis()}",
-                    name = name,
-                    phone = phoneInput.text.toString().trim(),
-                    socialDetail = socialInput.text.toString().trim(),
-                    about = aboutInput.text.toString().trim(),
-                    approxDealPrice = priceInput.text.toString().trim(),
-                    socialTag = tagSpinner.selectedItem?.toString() ?: "WhatsApp"
-                )
-                MangoBotState.upsertContact(this, newContact)
-                MangoApiClient.syncManualContactToCloud(this, newContact)
-                Toast.makeText(this, "Saved $name", Toast.LENGTH_SHORT).show()
             }
-            .show()
+        }
+        val fabLp = FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.WRAP_CONTENT,
+            FrameLayout.LayoutParams.WRAP_CONTENT,
+            Gravity.BOTTOM or Gravity.END
+        ).apply {
+            marginEnd = dp(16)
+            bottomMargin = dp(16)
+        }
+
+        frame.addView(
+            outerCol,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        )
+        frame.addView(addFab, fabLp)
+        return frame
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -497,7 +452,6 @@ class MainActivity : AppCompatActivity() {
         settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
-            databaseEnabled = true
             javaScriptCanOpenWindowsAutomatically = true
             setSupportMultipleWindows(false)
             useWideViewPort = true
@@ -546,186 +500,29 @@ class MainActivity : AppCompatActivity() {
         loadUrl("${MangoBotState.getServerUrl(this@MainActivity)}/workspace?section=crm")
     }
 
-    private fun buildNotesTab(): FrameLayout {
-        val frame = FrameLayout(this)
-        val outerCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-
-        val topBar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setBackgroundColor(Color.WHITE)
-            setPadding(dp(16), dp(14), dp(16), dp(14))
-        }
-        val titleTxt = TextView(this).apply {
-            text = "Notes"
-            textSize = 20f
-            setTextColor(Color.parseColor("#1D1D1F"))
-        }
-        topBar.addView(titleTxt)
-
-        val scroll = ScrollView(this)
-        notesListLayout = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(14), dp(12), dp(14), dp(84))
-        }
-        scroll.addView(notesListLayout)
-
-        outerCol.addView(topBar)
-        outerCol.addView(
-            scroll,
-            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
-        )
-
-        val addFab = FloatingActionButton(this).apply {
-            setImageResource(android.R.drawable.ic_input_add)
-            backgroundTintList = ColorStateList.valueOf(Color.parseColor("#FF9F0A"))
-            imageTintList = ColorStateList.valueOf(Color.WHITE)
-            setOnClickListener { showNoteDialog(null) }
-        }
-        val fabLp = FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.WRAP_CONTENT,
-            FrameLayout.LayoutParams.WRAP_CONTENT,
-            Gravity.BOTTOM or Gravity.END
-        ).apply {
-            marginEnd = dp(18)
-            bottomMargin = dp(18)
-        }
-
-        frame.addView(
-            outerCol,
-            FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.MATCH_PARENT
-            )
-        )
-        frame.addView(addFab, fabLp)
-        return frame
-    }
-
-    private fun renderNotesList(notes: List<MobileNote>) {
-        notesListLayout.removeAllViews()
-        if (notes.isEmpty()) {
-            val emptyTxt = TextView(this).apply {
-                text = "No notes yet. Tap + to create a quick note."
-                textSize = 13f
-                setTextColor(Color.parseColor("#86868B"))
-                setPadding(dp(12), dp(32), dp(12), dp(12))
-            }
-            notesListLayout.addView(emptyTxt)
-            return
-        }
-
-        notes.forEach { note ->
-            val card = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                background = roundedCard()
-                setPadding(dp(14), dp(14), dp(14), dp(14))
-                setOnClickListener { showNoteDialog(note) }
-            }
-            val cardLp = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(10) }
-
-            val titleTxt = TextView(this).apply {
-                text = note.title
-                textSize = 15f
-                setTextColor(Color.parseColor("#1D1D1F"))
-            }
-            val bodyTxt = TextView(this).apply {
-                text = note.body
-                textSize = 13f
-                setTextColor(Color.parseColor("#86868B"))
-                setPadding(0, dp(4), 0, dp(8))
-            }
-            val footer = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-            }
-            val dateTxt = TextView(this).apply {
-                text = note.updatedAt
-                textSize = 11f
-                setTextColor(Color.parseColor("#86868B"))
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-            }
-            val delBtn = Button(this).apply {
-                text = "Delete"
-                textSize = 11f
-                setOnClickListener { MangoBotState.deleteNote(this@MainActivity, note.id) }
-            }
-
-            footer.addView(dateTxt)
-            footer.addView(delBtn)
-            card.addView(titleTxt)
-            card.addView(bodyTxt)
-            card.addView(footer)
-            notesListLayout.addView(card, cardLp)
-        }
-    }
-
-    private fun showNoteDialog(existing: MobileNote?) {
-        val form = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(14), dp(20), dp(8))
-        }
-        val titleInput = EditText(this).apply {
-            hint = "Note Title *"
-            setText(existing?.title ?: "")
-        }
-        val bodyInput = EditText(this).apply {
-            hint = "Write note, pitch, or reminder..."
-            minLines = 3
-            setText(existing?.body ?: "")
-        }
-        form.addView(titleInput)
-        form.addView(bodyInput)
-
-        AlertDialog.Builder(this)
-            .setTitle(if (existing == null) "Add Note" else "Edit Note")
-            .setView(form)
-            .setNegativeButton("Cancel", null)
-            .setPositiveButton("Save") { _, _ ->
-                val title = titleInput.text.toString().trim()
-                if (title.isEmpty()) {
-                    Toast.makeText(this, "Title is required", Toast.LENGTH_SHORT).show()
-                    return@setPositiveButton
-                }
-                MangoBotState.upsertNote(
-                    this,
-                    MobileNote(
-                        id = existing?.id ?: "n_${System.currentTimeMillis()}",
-                        title = title,
-                        body = bodyInput.text.toString().trim(),
-                        updatedAt = "Updated now"
-                    )
-                )
-            }
-            .show()
-    }
-
     private fun buildBotTab(): ScrollView {
         val scroll = ScrollView(this)
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(20), dp(16), dp(24))
+            setPadding(dp(16), dp(18), dp(16), dp(24))
         }
 
         val header = TextView(this).apply {
             text = "MangoLeads Bot Copilot"
-            textSize = 20f
+            textSize = 19f
             setTextColor(Color.parseColor("#1D1D1F"))
         }
         val sub = TextView(this).apply {
-            text = "Reads WhatsApp/Instagram chat, syncs to Contacts & Website, and writes drafted reply directly into the app."
-            textSize = 13f
+            text = "Reads open WhatsApp/Instagram chat, syncs leads, and drafts text by AI or Voice."
+            textSize = 12f
             setTextColor(Color.parseColor("#86868B"))
-            setPadding(0, dp(4), 0, dp(16))
+            setPadding(0, dp(4), 0, dp(14))
         }
 
         val toggleCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = roundedCard()
-            setPadding(dp(16), dp(14), dp(16), dp(14))
+            setPadding(dp(16), dp(12), dp(16), dp(12))
         }
 
         @SuppressLint("UseSwitchCompatOrMaterialCode")
@@ -752,36 +549,48 @@ class MainActivity : AppCompatActivity() {
             LinearLayout.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(12) }
 
-        overlayStatusText = TextView(this).apply { textSize = 13f; setTextColor(Color.parseColor("#1D1D1F")) }
+        overlayStatusText = TextView(this).apply { textSize = 12f; setTextColor(Color.parseColor("#1D1D1F")) }
         val overlayBtn = Button(this).apply {
             text = "1. Grant Floating Bubble"
+            textSize = 12f
             setOnClickListener {
                 startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
             }
         }
 
         notifStatusText = TextView(this).apply {
-            textSize = 13f
+            textSize = 12f
             setTextColor(Color.parseColor("#1D1D1F"))
-            setPadding(0, dp(12), 0, 0)
+            setPadding(0, dp(10), 0, 0)
         }
         val notifBtn = Button(this).apply {
             text = "2. Enable Unread Listener"
+            textSize = 12f
             setOnClickListener { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
         }
 
         accessStatusText = TextView(this).apply {
-            textSize = 13f
+            textSize = 12f
             setTextColor(Color.parseColor("#1D1D1F"))
-            setPadding(0, dp(12), 0, 0)
+            setPadding(0, dp(10), 0, 0)
         }
         val accessBtn = Button(this).apply {
             text = "3. Enable Chat Copilot"
+            textSize = 12f
             setOnClickListener { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+        }
+
+        val voiceBtn = Button(this).apply {
+            text = "Voice Write Message"
+            textSize = 12f
+            setOnClickListener {
+                startActivity(Intent(this@MainActivity, VoiceInputActivity::class.java))
+            }
         }
 
         val launchBubbleBtn = Button(this).apply {
             text = "Launch Bot Bubble"
+            textSize = 12f
             setBackgroundColor(Color.parseColor("#FF9F0A"))
             setTextColor(Color.WHITE)
             setOnClickListener { startBubbleIfPermitted() }
@@ -789,7 +598,7 @@ class MainActivity : AppCompatActivity() {
         val launchLp = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = dp(12) }
+        ).apply { topMargin = dp(10) }
 
         permsCard.addView(overlayStatusText)
         permsCard.addView(overlayBtn)
@@ -797,11 +606,12 @@ class MainActivity : AppCompatActivity() {
         permsCard.addView(notifBtn)
         permsCard.addView(accessStatusText)
         permsCard.addView(accessBtn)
+        permsCard.addView(voiceBtn, launchLp)
         permsCard.addView(launchBubbleBtn, launchLp)
 
         livePreviewText = TextView(this).apply {
             text = "Waiting for WhatsApp or Instagram chat..."
-            textSize = 13f
+            textSize = 12f
             setTextColor(Color.parseColor("#1D1D1F"))
             background = roundedCard()
             setPadding(dp(16), dp(14), dp(16), dp(14))
@@ -824,7 +634,7 @@ class MainActivity : AppCompatActivity() {
         val scroll = ScrollView(this)
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(20), dp(16), dp(24))
+            setPadding(dp(16), dp(18), dp(16), dp(24))
         }
 
         val card = LinearLayout(this).apply {
@@ -851,7 +661,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         val geminiInput = EditText(this).apply {
-            hint = "Gemini API Key (AIza... for live human replies)"
+            hint = "Gemini API Key (AIza...)"
             setText(MangoBotState.getGeminiApiKey(this@MainActivity))
         }
 

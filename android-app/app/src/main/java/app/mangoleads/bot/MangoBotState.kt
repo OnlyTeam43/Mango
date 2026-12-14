@@ -17,13 +17,15 @@ data class MobileContact(
     val socialDetail: String,
     val about: String,
     val approxDealPrice: String,
-    val socialTag: String
+    val socialTag: String,
+    val avatarPath: String = ""
 )
 
 data class MobileNote(
     val id: String,
     val title: String,
     val body: String,
+    val fontFamily: String = "sans",
     val updatedAt: String
 )
 
@@ -79,8 +81,9 @@ object MangoBotState {
     private fun starterNotes(): List<MobileNote> = listOf(
         MobileNote(
             id = "n_1",
-            title = "Sales Pitch & Follow-Up Script",
-            body = "Ask budget, preferred channel (WhatsApp/IG), and timeline before booking a 10-min walkthrough.",
+            title = "Sales Call & WhatsApp Playbook",
+            body = "# Daily Lead Routine\n## Qualification Steps\n[ ] Check unread Instagram & WhatsApp leads\n[x] Set up Brand Memory pricing rules\n==Important: Confirm budget before booking demo==",
+            fontFamily = "sans",
             updatedAt = "Today"
         )
     )
@@ -99,6 +102,7 @@ object MangoBotState {
                         id = obj.optString("id"),
                         title = obj.optString("title"),
                         body = obj.optString("body"),
+                        fontFamily = obj.optString("fontFamily", "sans"),
                         updatedAt = obj.optString("updatedAt", "Today")
                     )
                 )
@@ -115,6 +119,7 @@ object MangoBotState {
                     put("id", n.id)
                     put("title", n.title)
                     put("body", n.body)
+                    put("fontFamily", n.fontFamily)
                     put("updatedAt", n.updatedAt)
                 }
             )
@@ -181,7 +186,8 @@ object MangoBotState {
                         socialDetail = obj.optString("socialDetail"),
                         about = obj.optString("about"),
                         approxDealPrice = obj.optString("approxDealPrice"),
-                        socialTag = obj.optString("socialTag", "WhatsApp")
+                        socialTag = obj.optString("socialTag", "WhatsApp"),
+                        avatarPath = obj.optString("avatarPath", "")
                     )
                 )
             }
@@ -201,6 +207,7 @@ object MangoBotState {
                     put("about", c.about)
                     put("approxDealPrice", c.approxDealPrice)
                     put("socialTag", c.socialTag)
+                    put("avatarPath", c.avatarPath)
                 }
             )
         }

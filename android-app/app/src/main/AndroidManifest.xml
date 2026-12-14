@@ -11,13 +11,16 @@
         <package android:name="com.whatsapp" />
         <package android:name="com.whatsapp.w4b" />
         <package android:name="com.instagram.android" />
+        <intent>
+            <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
+        </intent>
     </queries>
 
     <application
         android:allowBackup="true"
-        android:icon="@mipmap/ic_launcher"
+        android:icon="@drawable/ic_mango_launcher"
         android:label="MangoLeads"
-        android:roundIcon="@mipmap/ic_launcher_round"
+        android:roundIcon="@drawable/ic_mango_launcher"
         android:supportsRtl="true"
         android:theme="@style/Theme.MangoLeads"
         android:usesCleartextTraffic="true">
@@ -39,6 +42,11 @@
                     android:host="auth" />
             </intent-filter>
         </activity>
+
+        <activity
+            android:name=".VoiceInputActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
         <service
             android:name=".MangoBubbleService"

@@ -271,8 +271,20 @@ class MangoBubbleService : Service() {
             setPadding(0, dp(10), 0, 0)
         }
 
+        val voiceBtn = Button(this).apply {
+            text = "Voice"
+            textSize = 11f
+            setOnClickListener {
+                val vi = Intent(this@MangoBubbleService, VoiceInputActivity::class.java).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                startActivity(vi)
+            }
+        }
+
         val readBtn = Button(this).apply {
             text = "Read"
+            textSize = 11f
             setOnClickListener {
                 val ok = MangoAccessibilityService.instance?.triggerManualScreenAnalyze() ?: false
                 if (!ok) {
@@ -286,11 +298,11 @@ class MangoBubbleService : Service() {
         }
 
         val writeInAppBtn = Button(this).apply {
-            text = "Write in App"
+            text = "Paste"
+            textSize = 11f
             setOnClickListener {
                 val text = edit.text?.toString()?.trim().orEmpty()
                 if (text.isEmpty()) return@setOnClickListener
-                // Hide overlay so social app keeps clean window focus
                 hidePanel()
                 mainHandler.postDelayed({
                     val ok = MangoAccessibilityService.instance
@@ -306,6 +318,7 @@ class MangoBubbleService : Service() {
 
         val sendNowBtn = Button(this).apply {
             text = "Send"
+            textSize = 11f
             setBackgroundColor(Color.parseColor("#FF9F0A"))
             setTextColor(Color.WHITE)
             setOnClickListener {
@@ -324,9 +337,12 @@ class MangoBubbleService : Service() {
             }
         }
 
-        actionsRow.addView(readBtn)
-        actionsRow.addView(writeInAppBtn)
-        actionsRow.addView(sendNowBtn)
+        val btnLp = LinearLayout.LayoutParams(0, dp(36), 1f).apply { marginEnd = dp(4) }
+        val sendLp = LinearLayout.LayoutParams(0, dp(36), 1f)
+        actionsRow.addView(voiceBtn, btnLp)
+        actionsRow.addView(readBtn, btnLp)
+        actionsRow.addView(writeInAppBtn, btnLp)
+        actionsRow.addView(sendNowBtn, sendLp)
 
         card.addView(topRow)
         card.addView(meta)
