@@ -1,19 +1,22 @@
 package app.mangoleads.bot
 
-import android.app.AlertDialog
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.text.Editable
 import android.text.Spannable
 import android.text.SpannableStringBuilder
+import android.text.TextWatcher
 import android.text.style.BackgroundColorSpan
 import android.text.style.RelativeSizeSpan
 import android.text.style.StyleSpan
 import android.view.Gravity
+import android.view.View
 import android.widget.CheckBox
 import android.widget.EditText
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -208,32 +211,224 @@ object NotesUiHelper {
         }
     }
 
-    fun showRichNoteDialog(
+    fun buildFullPageNoteEditor(
         ctx: Context,
+        host: LinearLayout,
         existing: MobileNote?,
-        onSave: (MobileNote) -> Unit
+        onSave: (MobileNote) -> Unit,
+        onDelete: ((String) -> Unit)? = null,
+        onClose: () -> Unit
     ) {
+        host.removeAllViews()
         var chosenFont = existing?.fontFamily ?: "sans"
-        val scroll = ScrollView(ctx)
+        var deleted = false
+
         val root = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(ctx, 16), dp(ctx, 12), dp(ctx, 16), dp(ctx, 8))
+            setBackgroundColor(Color.WHITE)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.MATCH_PARENT
+            )
+        }
+
+        // Top Bar (Samsung Notes style: Back auto-save, checklist counter, Delete, Save)
+        val topBar = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(Color.parseColor("#FFFFFF"))
+            setPadding(dp(ctx, 12), dp(ctx, 10), dp(ctx, 12), dp(ctx, 10))
+        }
+        val backBtn = TextView(ctx).apply {
+            text = "← Back"
+            textSize = 14f
+            setTypeface(Typeface.DEFAULT_BOLD)
+            setTextColor(Color.parseColor("#1D1D1F"))
+            setPadding(dp(ctx, 6), dp(ctx, 6), dp(ctx, 10), dp(ctx, 6))
+        }
+        val counterBadge = TextView(ctx).apply {
+            text = ""
+            textSize = 11f
+            setTextColor(Color.parseColor("#86868B"))
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val saveBtn = TextView(ctx).apply {
+            text = "Done"
+            textSize = 13f
+            setTypeface(Typeface.DEFAULT_BOLD)
+            setTextColor(Color.parseColor("#FF9F0A"))
+            setPadding(dp(ctx, 10), dp(ctx, 6), dp(ctx, 6), dp(ctx, 6))
+        }
+        topBar.addView(backBtn)
+        topBar.addView(counterBadge)
+        if (existing != null && onDelete != null) {
+            val delTxt = TextView(ctx).apply {
+                text = "Delete"
+                textSize = 12f
+                setTextColor(Color.parseColor("#FF375F"))
+                setPadding(dp(ctx, 8), dp(ctx, 6), dp(ctx, 8), dp(ctx, 6))
+                setOnClickListener {
+                    deleted = true
+                    onDelete(existing.id)
+                    onClose()
+                }
+            }
+            topBar.addView(delTxt)
+        }
+        topBar.addView(saveBtn)
+        root.addView(topBar)
+
+        val divider = View(ctx).apply {
+            setBackgroundColor(Color.parseColor("#EFEFF4"))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(ctx, 1))
+        }
+        root.addView(divider)
+
+        // Full-page Scrollable Paper Canvas
+        val scroll = ScrollView(ctx).apply {
+            isFillViewport = true
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
+        }
+        val paper = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(ctx, 18), dp(ctx, 14), dp(ctx, 18), dp(ctx, 20))
         }
 
         val titleInput = EditText(ctx).apply {
-            hint = "Note Title *"
+            hint = "Title"
+            textSize = 22f
+            setTypeface(typefaceFor(chosenFont), Typeface.BOLD)
+            setTextColor(Color.parseColor("#1D1D1F"))
+            setHintTextColor(Color.parseColor("#AEAEB2"))
+            background = null
+            setPadding(0, 0, 0, dp(ctx, 10))
             setText(existing?.title ?: "")
         }
 
+        val checklistContainer = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, 0, 0, dp(ctx, 8))
+        }
+
         val bodyInput = EditText(ctx).apply {
-            hint = "Write note... Use toolbar below for Headings, Subheadings, Highlight marks & Checkboxes"
-            minLines = 6
-            gravity = Gravity.TOP or Gravity.START
+            hint = "Start writing...\nUse toolbar below for Headings, Subheadings, Marks, Fonts & Checkboxes."
+            textSize = 15f
             typeface = typefaceFor(chosenFont)
+            setTextColor(Color.parseColor("#1D1D1F"))
+            setHintTextColor(Color.parseColor("#AEAEB2"))
+            setLineSpacing(dp(ctx, 4).toFloat(), 1.15f)
+            gravity = Gravity.TOP or Gravity.START
+            background = null
+            minLines = 14
             setText(existing?.body ?: "")
         }
 
-        fun toolbarPill(label: String, bgHex: String = "#F5F5F7", onClick: () -> Unit): TextView {
+        var syncingCheckboxes = false
+        fun refreshChecklistFromBody() {
+            checklistContainer.removeAllViews()
+            val lines = bodyInput.text.toString().split("\n")
+            var total = 0
+            var doneCount = 0
+            lines.forEachIndexed { idx, raw ->
+                val t = raw.trimStart()
+                val isUnchecked = t.startsWith("[ ] ")
+                val isDone = t.startsWith("[x] ") || t.startsWith("[X] ")
+                if (isUnchecked || isDone) {
+                    total += 1
+                    if (isDone) doneCount += 1
+                    val label = t.substring(4)
+                    val cb = CheckBox(ctx).apply {
+                        text = label.ifBlank { "(Task)" }
+                        isChecked = isDone
+                        textSize = 14f
+                        typeface = typefaceFor(chosenFont)
+                        setTextColor(Color.parseColor(if (isDone) "#86868B" else "#1D1D1F"))
+                        if (isDone) paintFlags = paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
+                        setOnCheckedChangeListener { _, checked ->
+                            if (syncingCheckboxes) return@setOnCheckedChangeListener
+                            syncingCheckboxes = true
+                            val updatedLines = bodyInput.text.toString().split("\n").toMutableList()
+                            if (idx in updatedLines.indices) {
+                                val oldLine = updatedLines[idx].trimStart()
+                                val content = if (oldLine.length >= 4) oldLine.substring(4) else ""
+                                updatedLines[idx] = (if (checked) "[x] " else "[ ] ") + content
+                                bodyInput.setText(updatedLines.joinToString("\n"))
+                                bodyInput.setSelection(bodyInput.text.length)
+                            }
+                            syncingCheckboxes = false
+                            refreshChecklistFromBody()
+                        }
+                    }
+                    checklistContainer.addView(cb)
+                }
+            }
+            val rem = total - doneCount
+            counterBadge.text = if (total > 0) "$doneCount completed · $rem remaining" else "Samsung Notes Mode"
+            checklistContainer.visibility = if (total > 0) View.VISIBLE else View.GONE
+        }
+
+        bodyInput.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) {
+                if (!syncingCheckboxes) refreshChecklistFromBody()
+            }
+        })
+
+        paper.addView(titleInput)
+        paper.addView(checklistContainer)
+        paper.addView(bodyInput, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        scroll.addView(paper)
+        root.addView(scroll)
+
+        fun commitAndClose(requireNonEmptyToast: Boolean) {
+            if (deleted) {
+                onClose()
+                return
+            }
+            val rawTitle = titleInput.text.toString().trim()
+            val rawBody = bodyInput.text.toString()
+            if (rawTitle.isEmpty() && rawBody.trim().isEmpty()) {
+                if (requireNonEmptyToast) {
+                    Toast.makeText(ctx, "Empty note discarded", Toast.LENGTH_SHORT).show()
+                }
+                onClose()
+                return
+            }
+            val finalTitle = rawTitle.ifEmpty {
+                rawBody.lineSequence().firstOrNull { it.isNotBlank() }?.trim()?.take(36) ?: "Untitled Note"
+            }
+            onSave(
+                MobileNote(
+                    id = existing?.id ?: "n_${System.currentTimeMillis()}",
+                    title = finalTitle,
+                    body = rawBody,
+                    fontFamily = chosenFont,
+                    updatedAt = "Updated now"
+                )
+            )
+            onClose()
+        }
+
+        backBtn.setOnClickListener { commitAndClose(false) }
+        saveBtn.setOnClickListener { commitAndClose(true) }
+
+        // Samsung Notes Bottom Formatting Toolbar
+        val toolbarBg = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.parseColor("#F5F5F7"))
+            setPadding(dp(ctx, 10), dp(ctx, 8), dp(ctx, 10), dp(ctx, 8))
+        }
+        val toolbarScroll = HorizontalScrollView(ctx).apply {
+            isHorizontalScrollBarEnabled = false
+        }
+        val toolRow = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+
+        fun toolbarChip(label: String, bgHex: String = "#FFFFFF", onClick: () -> Unit): TextView {
             return TextView(ctx).apply {
                 text = label
                 textSize = 11f
@@ -241,15 +436,16 @@ object NotesUiHelper {
                 setTextColor(Color.parseColor("#1D1D1F"))
                 background = GradientDrawable().apply {
                     setColor(Color.parseColor(bgHex))
-                    cornerRadius = dp(ctx, 8).toFloat()
+                    cornerRadius = dp(ctx, 6).toFloat()
                     setStroke(dp(ctx, 1), Color.parseColor("#E5E5EA"))
                 }
-                setPadding(dp(ctx, 8), dp(ctx, 5), dp(ctx, 8), dp(ctx, 5))
+                setPadding(dp(ctx, 10), dp(ctx, 6), dp(ctx, 10), dp(ctx, 6))
                 setOnClickListener { onClick() }
             }
         }
 
         fun insertToken(prefix: String, suffix: String = "") {
+            bodyInput.requestFocus()
             val pos = bodyInput.selectionStart.coerceAtLeast(0)
             val txt = bodyInput.text
             val needNewline = pos > 0 && txt.getOrNull(pos - 1) != '\n'
@@ -258,72 +454,33 @@ object NotesUiHelper {
             bodyInput.setSelection((pos + insertion.length - suffix.length).coerceAtMost(txt.length))
         }
 
-        // Formatting Bar 1: H1, H2, Mark Highlight, Checkbox, Bullet
-        val formatBar = LinearLayout(ctx).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(0, dp(ctx, 6), 0, dp(ctx, 6))
-        }
-        val pLp = LinearLayout.LayoutParams(
+        val chipLp = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
         ).apply { marginEnd = dp(ctx, 6) }
 
-        formatBar.addView(toolbarPill("H1") { insertToken("# ") }, pLp)
-        formatBar.addView(toolbarPill("H2") { insertToken("## ") }, pLp)
-        formatBar.addView(toolbarPill("Mark", "#FFF0C2") { insertToken("==", "==") }, pLp)
-        formatBar.addView(toolbarPill("☑ Check") { insertToken("[ ] ") }, pLp)
-        formatBar.addView(toolbarPill("• List") { insertToken("- ") }, pLp)
+        fun applyFont(font: String) {
+            chosenFont = font
+            bodyInput.typeface = typefaceFor(font)
+            titleInput.setTypeface(typefaceFor(font), Typeface.BOLD)
+            refreshChecklistFromBody()
+            Toast.makeText(ctx, "Font: ${font.uppercase()}", Toast.LENGTH_SHORT).show()
+        }
 
-        // Formatting Bar 2: Font selector (Sans / Serif / Mono)
-        val fontBar = LinearLayout(ctx).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(0, 0, 0, dp(ctx, 8))
-        }
-        val sansBtn = toolbarPill("Font: Sans") {
-            chosenFont = "sans"
-            bodyInput.typeface = typefaceFor("sans")
-            titleInput.typeface = typefaceFor("sans")
-        }
-        val serifBtn = toolbarPill("Serif") {
-            chosenFont = "serif"
-            bodyInput.typeface = typefaceFor("serif")
-            titleInput.typeface = typefaceFor("serif")
-        }
-        val monoBtn = toolbarPill("Mono") {
-            chosenFont = "mono"
-            bodyInput.typeface = typefaceFor("mono")
-            titleInput.typeface = typefaceFor("mono")
-        }
-        fontBar.addView(sansBtn, pLp)
-        fontBar.addView(serifBtn, pLp)
-        fontBar.addView(monoBtn, pLp)
+        toolRow.addView(toolbarChip("☑ Task") { insertToken("[ ] ") }, chipLp)
+        toolRow.addView(toolbarChip("H1") { insertToken("# ") }, chipLp)
+        toolRow.addView(toolbarChip("H2") { insertToken("## ") }, chipLp)
+        toolRow.addView(toolbarChip("Mark", "#FFF0C2") { insertToken("==", "==") }, chipLp)
+        toolRow.addView(toolbarChip("• Bullet") { insertToken("- ") }, chipLp)
+        toolRow.addView(toolbarChip("Sans") { applyFont("sans") }, chipLp)
+        toolRow.addView(toolbarChip("Serif") { applyFont("serif") }, chipLp)
+        toolRow.addView(toolbarChip("Mono") { applyFont("mono") })
 
-        root.addView(titleInput)
-        root.addView(formatBar)
-        root.addView(fontBar)
-        root.addView(bodyInput)
-        scroll.addView(root)
+        toolbarScroll.addView(toolRow)
+        toolbarBg.addView(toolbarScroll)
+        root.addView(toolbarBg)
 
-        AlertDialog.Builder(ctx)
-            .setTitle(if (existing == null) "New Note" else "Edit Note")
-            .setView(scroll)
-            .setNegativeButton("Cancel", null)
-            .setPositiveButton("Save") { _, _ ->
-                val title = titleInput.text.toString().trim()
-                if (title.isEmpty()) {
-                    Toast.makeText(ctx, "Title is required", Toast.LENGTH_SHORT).show()
-                    return@setPositiveButton
-                }
-                onSave(
-                    MobileNote(
-                        id = existing?.id ?: "n_${System.currentTimeMillis()}",
-                        title = title,
-                        body = bodyInput.text.toString(),
-                        fontFamily = chosenFont,
-                        updatedAt = "Updated now"
-                    )
-                )
-            }
-            .show()
+        refreshChecklistFromBody()
+        host.addView(root)
     }
 }

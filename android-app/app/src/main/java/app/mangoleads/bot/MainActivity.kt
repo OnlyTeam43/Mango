@@ -1,16 +1,22 @@
 package app.mangoleads.bot
 
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.annotation.SuppressLint
+import android.app.AlertDialog
+import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Color
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.util.Base64
 import android.view.Gravity
 import android.view.View
+import android.view.accessibility.AccessibilityManager
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -33,10 +39,15 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.google.android.material.bottomnavigation.BottomNavigationView
 import com.google.android.material.floatingactionbutton.FloatingActionButton
+import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
 
 class MainActivity : AppCompatActivity() {
+
+    private lateinit var appTopBar: LinearLayout
+    private lateinit var headerTitleText: TextView
+    private lateinit var headerSyncBtn: TextView
 
     private lateinit var contactsFrame: FrameLayout
     private lateinit var contactsListLayout: LinearLayout
@@ -44,16 +55,19 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var notesFrame: FrameLayout
     private lateinit var notesListLayout: LinearLayout
+    private lateinit var notesEditorFrame: LinearLayout
 
     private lateinit var botContainer: ScrollView
     private lateinit var webView: WebView
     private lateinit var settingsContainer: ScrollView
     private lateinit var bottomNav: BottomNavigationView
+    private lateinit var dividerView: View
 
     private lateinit var overlayStatusText: TextView
     private lateinit var notifStatusText: TextView
     private lateinit var accessStatusText: TextView
     private lateinit var livePreviewText: TextView
+    private lateinit var accountStatusText: TextView
 
     private var pendingAvatarContact: MobileContact? = null
 
@@ -103,6 +117,53 @@ class MainActivity : AppCompatActivity() {
             insets
         }
 
+        appTopBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(Color.WHITE)
+            setPadding(dp(12), dp(10), dp(14), dp(10))
+        }
+        val hamburgerBtn = TextView(this).apply {
+            text = "☰"
+            textSize = 20f
+            setTypeface(Typeface.DEFAULT_BOLD)
+            setTextColor(Color.parseColor("#1D1D1F"))
+            setPadding(dp(6), dp(4), dp(12), dp(4))
+            setOnClickListener { showHamburgerMenu() }
+        }
+        headerTitleText = TextView(this).apply {
+            text = "Contacts"
+            textSize = 17f
+            setTypeface(Typeface.DEFAULT_BOLD)
+            setTextColor(Color.parseColor("#1D1D1F"))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        headerSyncBtn = TextView(this).apply {
+            text = "Sync"
+            textSize = 12f
+            setTypeface(Typeface.DEFAULT_BOLD)
+            setTextColor(Color.parseColor("#1D1D1F"))
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#F5F5F7"))
+                cornerRadius = dp(6).toFloat()
+            }
+            setPadding(dp(10), dp(6), dp(10), dp(6))
+            setOnClickListener {
+                syncStatusText.text = "Syncing..."
+                MangoApiClient.pullCloudContacts(this@MainActivity) { _, msg ->
+                    syncStatusText.post { syncStatusText.text = msg }
+                }
+            }
+        }
+        appTopBar.addView(hamburgerBtn)
+        appTopBar.addView(headerTitleText)
+        appTopBar.addView(headerSyncBtn)
+
+        val topDivider = View(this).apply {
+            setBackgroundColor(Color.parseColor("#EFEFF4"))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1))
+        }
+
         val contentHost = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(
@@ -114,6 +175,7 @@ class MainActivity : AppCompatActivity() {
 
         contactsFrame = buildContactsTab()
         notesFrame = buildNotesTab()
+        notesEditorFrame = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         botContainer = buildBotTab()
         webView = buildWebViewTab()
         settingsContainer = buildSettingsTab()
@@ -124,17 +186,19 @@ class MainActivity : AppCompatActivity() {
         )
         contentHost.addView(contactsFrame, matchParent)
         contentHost.addView(notesFrame, matchParent)
+        contentHost.addView(notesEditorFrame, matchParent)
         contentHost.addView(botContainer, matchParent)
         contentHost.addView(webView, matchParent)
         contentHost.addView(settingsContainer, matchParent)
 
         contactsFrame.visibility = View.VISIBLE
         notesFrame.visibility = View.GONE
+        notesEditorFrame.visibility = View.GONE
         botContainer.visibility = View.GONE
         webView.visibility = View.GONE
         settingsContainer.visibility = View.GONE
 
-        val divider = View(this).apply {
+        dividerView = View(this).apply {
             setBackgroundColor(Color.parseColor("#E5E5EA"))
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
@@ -164,21 +228,18 @@ class MainActivity : AppCompatActivity() {
             menu.add(0, 1, 0, "Contacts").setIcon(R.drawable.ic_nav_crm)
             menu.add(0, 2, 1, "Notes").setIcon(R.drawable.ic_nav_notes)
             menu.add(0, 3, 2, "Bot").setIcon(R.drawable.ic_nav_bot)
-            menu.add(0, 4, 3, "Web").setIcon(R.drawable.ic_nav_web)
-            menu.add(0, 5, 4, "Settings").setIcon(R.drawable.ic_nav_settings)
+            menu.add(0, 4, 3, "Settings").setIcon(R.drawable.ic_nav_settings)
 
             setOnItemSelectedListener { item ->
-                contactsFrame.visibility = if (item.itemId == 1) View.VISIBLE else View.GONE
-                notesFrame.visibility = if (item.itemId == 2) View.VISIBLE else View.GONE
-                botContainer.visibility = if (item.itemId == 3) View.VISIBLE else View.GONE
-                webView.visibility = if (item.itemId == 4) View.VISIBLE else View.GONE
-                settingsContainer.visibility = if (item.itemId == 5) View.VISIBLE else View.GONE
+                showBottomTab(item.itemId)
                 true
             }
         }
 
+        root.addView(appTopBar)
+        root.addView(topDivider)
         root.addView(contentHost)
-        root.addView(divider)
+        root.addView(dividerView)
         root.addView(bottomNav)
         setContentView(root)
         handleAuthDeepLink(intent)
@@ -187,11 +248,14 @@ class MainActivity : AppCompatActivity() {
             this,
             object : OnBackPressedCallback(true) {
                 override fun handleOnBackPressed() {
-                    if (webView.visibility == View.VISIBLE && webView.canGoBack()) {
-                        webView.goBack()
-                    } else {
-                        isEnabled = false
-                        onBackPressedDispatcher.onBackPressed()
+                    when {
+                        notesEditorFrame.visibility == View.VISIBLE -> closeFullPageNote()
+                        webView.visibility == View.VISIBLE && webView.canGoBack() -> webView.goBack()
+                        webView.visibility == View.VISIBLE -> bottomNav.selectedItemId = 1
+                        else -> {
+                            isEnabled = false
+                            onBackPressedDispatcher.onBackPressed()
+                        }
                     }
                 }
             }
@@ -241,11 +305,7 @@ class MainActivity : AppCompatActivity() {
                             }
                         }
                     },
-                    onEditNote = { note ->
-                        NotesUiHelper.showRichNoteDialog(this, note) { updated ->
-                            MangoBotState.upsertNote(this, updated)
-                        }
-                    },
+                    onEditNote = { note -> openFullPageNote(note) },
                     onDeleteNote = { id -> MangoBotState.deleteNote(this, id) }
                 )
             }
@@ -263,10 +323,105 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun showBottomTab(tabId: Int) {
+        appTopBar.visibility = View.VISIBLE
+        dividerView.visibility = View.VISIBLE
+        bottomNav.visibility = View.VISIBLE
+        notesEditorFrame.visibility = View.GONE
+        webView.visibility = View.GONE
+
+        contactsFrame.visibility = if (tabId == 1) View.VISIBLE else View.GONE
+        notesFrame.visibility = if (tabId == 2) View.VISIBLE else View.GONE
+        botContainer.visibility = if (tabId == 3) View.VISIBLE else View.GONE
+        settingsContainer.visibility = if (tabId == 4) View.VISIBLE else View.GONE
+
+        headerTitleText.text = when (tabId) {
+            1 -> "Contacts"
+            2 -> "Notes"
+            3 -> "Bot Copilot"
+            4 -> "Settings"
+            else -> "MangoLeads"
+        }
+        headerSyncBtn.visibility = if (tabId == 1) View.VISIBLE else View.GONE
+    }
+
+    private fun showWebViewTab() {
+        appTopBar.visibility = View.VISIBLE
+        dividerView.visibility = View.VISIBLE
+        bottomNav.visibility = View.VISIBLE
+        contactsFrame.visibility = View.GONE
+        notesFrame.visibility = View.GONE
+        notesEditorFrame.visibility = View.GONE
+        botContainer.visibility = View.GONE
+        settingsContainer.visibility = View.GONE
+        webView.visibility = View.VISIBLE
+        headerTitleText.text = "Web CRM"
+        headerSyncBtn.visibility = View.GONE
+    }
+
+    private fun showHamburgerMenu() {
+        val items = arrayOf(
+            "Web CRM (Full Workspace)",
+            "Contacts",
+            "Notes (Samsung Style)",
+            "Bot Copilot",
+            "Settings & Google Sign-In"
+        )
+        AlertDialog.Builder(this)
+            .setTitle("MangoLeads Menu")
+            .setItems(items) { _, which ->
+                when (which) {
+                    0 -> showWebViewTab()
+                    1 -> bottomNav.selectedItemId = 1
+                    2 -> bottomNav.selectedItemId = 2
+                    3 -> bottomNav.selectedItemId = 3
+                    4 -> bottomNav.selectedItemId = 4
+                }
+            }
+            .show()
+    }
+
+    private fun openFullPageNote(existing: MobileNote?) {
+        appTopBar.visibility = View.GONE
+        dividerView.visibility = View.GONE
+        bottomNav.visibility = View.GONE
+        contactsFrame.visibility = View.GONE
+        notesFrame.visibility = View.GONE
+        botContainer.visibility = View.GONE
+        webView.visibility = View.GONE
+        settingsContainer.visibility = View.GONE
+        notesEditorFrame.visibility = View.VISIBLE
+
+        NotesUiHelper.buildFullPageNoteEditor(
+            ctx = this,
+            host = notesEditorFrame,
+            existing = existing,
+            onSave = { saved -> MangoBotState.upsertNote(this, saved) },
+            onDelete = { id -> MangoBotState.deleteNote(this, id) },
+            onClose = { closeFullPageNote() }
+        )
+    }
+
+    private fun closeFullPageNote() {
+        notesEditorFrame.removeAllViews()
+        notesEditorFrame.visibility = View.GONE
+        bottomNav.selectedItemId = 2
+        showBottomTab(2)
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         handleAuthDeepLink(intent)
+    }
+
+    private fun decodeEmailFromJwt(token: String): String {
+        return runCatching {
+            val parts = token.split(".")
+            if (parts.size < 2) return@runCatching ""
+            val payload = String(Base64.decode(parts[1], Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP))
+            JSONObject(payload).optString("email", "")
+        }.getOrDefault("")
     }
 
     private fun handleAuthDeepLink(intent: Intent?) {
@@ -275,11 +430,27 @@ class MainActivity : AppCompatActivity() {
             val at = uri.getQueryParameter("access_token") ?: return
             val rt = uri.getQueryParameter("refresh_token") ?: return
             val base = MangoBotState.getServerUrl(this).trimEnd('/')
-            bottomNav.selectedItemId = 4
+            val email = decodeEmailFromJwt(at)
+            if (email.isNotBlank()) {
+                getSharedPreferences("mango_bot_prefs", Context.MODE_PRIVATE)
+                    .edit()
+                    .putString("signed_in_email", email)
+                    .apply()
+                if (::accountStatusText.isInitialized) {
+                    accountStatusText.text = "Signed in: $email"
+                    accountStatusText.setTextColor(Color.parseColor("#248A3D"))
+                }
+            }
+            CookieManager.getInstance().flush()
+            showWebViewTab()
             webView.loadUrl(
-                "$base/workspace?section=crm#mobile_at=${Uri.encode(at)}&mobile_rt=${Uri.encode(rt)}"
+                "$base/workspace?section=crm&mobile_at=${Uri.encode(at)}&mobile_rt=${Uri.encode(rt)}&ts=${System.currentTimeMillis()}"
             )
-            Toast.makeText(this, "Signed in to MangoLeads!", Toast.LENGTH_SHORT).show()
+            Toast.makeText(
+                this,
+                if (email.isNotBlank()) "Signed in as $email" else "Signed in to MangoLeads!",
+                Toast.LENGTH_SHORT
+            ).show()
         }
     }
 
@@ -292,56 +463,21 @@ class MainActivity : AppCompatActivity() {
         val frame = FrameLayout(this)
         val outerCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
 
-        val topBar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setBackgroundColor(Color.WHITE)
-            setPadding(dp(16), dp(12), dp(16), dp(12))
-        }
-        val titleCol = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        val titleTxt = TextView(this).apply {
-            text = "Contacts"
-            textSize = 19f
-            setTextColor(Color.parseColor("#1D1D1F"))
-        }
         syncStatusText = TextView(this).apply {
-            text = "Tap any contact to view or edit"
+            text = "Tap any contact card to edit or add photo"
             textSize = 11f
             setTextColor(Color.parseColor("#86868B"))
+            setPadding(dp(16), dp(8), dp(16), dp(4))
         }
-        titleCol.addView(titleTxt)
-        titleCol.addView(syncStatusText)
-
-        val syncBtn = TextView(this).apply {
-            text = "Sync"
-            textSize = 12f
-            setTextColor(Color.parseColor("#1D1D1F"))
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#F5F5F7"))
-                cornerRadius = dp(8).toFloat()
-            }
-            setPadding(dp(12), dp(6), dp(12), dp(6))
-            setOnClickListener {
-                syncStatusText.text = "Syncing..."
-                MangoApiClient.pullCloudContacts(this@MainActivity) { _, msg ->
-                    syncStatusText.post { syncStatusText.text = msg }
-                }
-            }
-        }
-        topBar.addView(titleCol)
-        topBar.addView(syncBtn)
 
         val scroll = ScrollView(this)
         contactsListLayout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(14), dp(12), dp(14), dp(80))
+            setPadding(dp(14), dp(6), dp(14), dp(80))
         }
         scroll.addView(contactsListLayout)
 
-        outerCol.addView(topBar)
+        outerCol.addView(syncStatusText)
         outerCol.addView(
             scroll,
             LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
@@ -388,27 +524,21 @@ class MainActivity : AppCompatActivity() {
         val frame = FrameLayout(this)
         val outerCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
 
-        val topBar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setBackgroundColor(Color.WHITE)
-            setPadding(dp(16), dp(12), dp(16), dp(12))
+        val subHint = TextView(this).apply {
+            text = "Tap any note to open full-page Samsung Notes editor"
+            textSize = 11f
+            setTextColor(Color.parseColor("#86868B"))
+            setPadding(dp(16), dp(8), dp(16), dp(4))
         }
-        val titleTxt = TextView(this).apply {
-            text = "Notes"
-            textSize = 19f
-            setTextColor(Color.parseColor("#1D1D1F"))
-        }
-        topBar.addView(titleTxt)
 
         val scroll = ScrollView(this)
         notesListLayout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(14), dp(12), dp(14), dp(80))
+            setPadding(dp(14), dp(6), dp(14), dp(80))
         }
         scroll.addView(notesListLayout)
 
-        outerCol.addView(topBar)
+        outerCol.addView(subHint)
         outerCol.addView(
             scroll,
             LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
@@ -418,11 +548,7 @@ class MainActivity : AppCompatActivity() {
             setImageResource(android.R.drawable.ic_input_add)
             backgroundTintList = ColorStateList.valueOf(Color.parseColor("#FF9F0A"))
             imageTintList = ColorStateList.valueOf(Color.WHITE)
-            setOnClickListener {
-                NotesUiHelper.showRichNoteDialog(this@MainActivity, null) { created ->
-                    MangoBotState.upsertNote(this@MainActivity, created)
-                }
-            }
+            setOnClickListener { openFullPageNote(null) }
         }
         val fabLp = FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.WRAP_CONTENT,
@@ -648,7 +774,16 @@ class MainActivity : AppCompatActivity() {
             text = "Sync & AI Settings"
             textSize = 17f
             setTextColor(Color.parseColor("#1D1D1F"))
-            setPadding(0, 0, 0, dp(12))
+            setPadding(0, 0, 0, dp(6))
+        }
+
+        val savedEmail = getSharedPreferences("mango_bot_prefs", Context.MODE_PRIVATE)
+            .getString("signed_in_email", "").orEmpty()
+        accountStatusText = TextView(this).apply {
+            text = if (savedEmail.isNotBlank()) "Signed in: $savedEmail" else "Not signed in with Google yet"
+            textSize = 12f
+            setTextColor(Color.parseColor(if (savedEmail.isNotBlank()) "#248A3D" else "#86868B"))
+            setPadding(0, 0, 0, dp(10))
         }
 
         val urlInput = EditText(this).apply {
@@ -697,6 +832,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         card.addView(title)
+        card.addView(accountStatusText)
         card.addView(urlInput)
         card.addView(tokenInput)
         card.addView(geminiInput)
@@ -717,13 +853,34 @@ class MainActivity : AppCompatActivity() {
         else startService(intent)
     }
 
+    private fun isAccessibilityServiceEnabled(): Boolean {
+        if (MangoAccessibilityService.instance != null) return true
+        val am = getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager
+        val enabledList = am?.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
+        if (enabledList?.any { it.resolveInfo?.serviceInfo?.packageName == packageName } == true) {
+            return true
+        }
+        val flat = Settings.Secure.getString(
+            contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+        ) ?: return false
+        return flat.split(':').any {
+            it.startsWith("$packageName/") || it.contains(MangoAccessibilityService::class.java.name)
+        }
+    }
+
     private fun refreshPermissionStatus() {
         val hasOverlay = Settings.canDrawOverlays(this)
         val hasNotif = NotificationManagerCompat.getEnabledListenerPackages(this).contains(packageName)
-        val hasAccess = MangoAccessibilityService.instance != null
+        val hasAccess = isAccessibilityServiceEnabled()
 
-        overlayStatusText.text = "1. Floating Bubble: ${if (hasOverlay) "Granted" else "Needed"}"
-        notifStatusText.text = "2. Unread Listener: ${if (hasNotif) "Granted" else "Needed"}"
-        accessStatusText.text = "3. Accessibility Copilot: ${if (hasAccess) "Active" else "Needed"}"
+        overlayStatusText.text = "1. Floating Bubble: ${if (hasOverlay) "Allowed ✓" else "Not Allowed"}"
+        overlayStatusText.setTextColor(Color.parseColor(if (hasOverlay) "#248A3D" else "#FF375F"))
+
+        notifStatusText.text = "2. Unread Listener: ${if (hasNotif) "Allowed ✓" else "Not Allowed"}"
+        notifStatusText.setTextColor(Color.parseColor(if (hasNotif) "#248A3D" else "#FF375F"))
+
+        accessStatusText.text = "3. Accessibility Copilot: ${if (hasAccess) "Allowed ✓" else "Not Allowed"}"
+        accessStatusText.setTextColor(Color.parseColor(if (hasAccess) "#248A3D" else "#FF375F"))
     }
 }

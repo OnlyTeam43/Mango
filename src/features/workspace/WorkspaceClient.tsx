@@ -386,26 +386,39 @@ export function WorkspaceClient() {
     const supabase = createSupabaseBrowserClient();
     let mounted = true;
 
-    // Accept OAuth session tokens passed back from Android deep-link (mangoleads://auth)
-    const hash = window.location.hash;
-    if (hash.includes("mobile_at=") && hash.includes("mobile_rt=")) {
-      const hashParams = new URLSearchParams(hash.replace(/^#/, ""));
-      const at = hashParams.get("mobile_at");
-      const rt = hashParams.get("mobile_rt");
+    const initAuth = async () => {
+      // Accept OAuth session tokens passed back from Android deep-link (mangoleads://auth)
+      const search = new URLSearchParams(window.location.search);
+      const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+      const at = search.get("mobile_at") ?? hashParams.get("mobile_at");
+      const rt = search.get("mobile_rt") ?? hashParams.get("mobile_rt");
+
       if (at && rt) {
+        search.delete("mobile_at");
+        search.delete("mobile_rt");
+        search.delete("ts");
+        const cleanQs = search.toString();
         window.history.replaceState(
           null,
           "",
-          `${window.location.pathname}${window.location.search}`
+          `${window.location.pathname}${cleanQs ? `?${cleanQs}` : ""}`
         );
-        void supabase.auth.setSession({
+        const { data: sessionData } = await supabase.auth.setSession({
           access_token: at,
           refresh_token: rt,
         });
+        if (!mounted) return;
+        const setEmail = sessionData.user?.email ?? sessionData.session?.user?.email ?? null;
+        if (setEmail) {
+          setUserEmail(setEmail);
+          setAuthResolved(true);
+          void pullFromCloud();
+          void refreshBillingStatus();
+          return;
+        }
       }
-    }
 
-    void supabase.auth.getUser().then(({ data }) => {
+      const { data } = await supabase.auth.getUser();
       if (!mounted) return;
       const email = data.user?.email ?? null;
       setUserEmail(email);
@@ -416,7 +429,9 @@ export function WorkspaceClient() {
       } else {
         setIsPro(false);
       }
-    });
+    };
+
+    void initAuth();
 
     const {
       data: { subscription },

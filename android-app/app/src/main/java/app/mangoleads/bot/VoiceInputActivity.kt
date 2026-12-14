@@ -3,6 +3,8 @@ package app.mangoleads.bot
 import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.speech.RecognizerIntent
 import android.widget.Toast
 import java.util.Locale
@@ -13,8 +15,11 @@ class VoiceInputActivity : Activity() {
         private const val REQ_SPEECH = 701
     }
 
+    private var writeToChat: Boolean = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        writeToChat = intent?.getBooleanExtra("write_to_chat", false) ?: false
         val speechIntent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(
                 RecognizerIntent.EXTRA_LANGUAGE_MODEL,
@@ -49,8 +54,31 @@ class VoiceInputActivity : Activity() {
                     }
                     snap.copy(
                         draftedReply = combined,
-                        statusText = "Voice text added — review & send"
+                        statusText = if (writeToChat) "Voice written into chat" else "Voice text added — review & send"
                     )
+                }
+                if (writeToChat) {
+                    val appCtx = applicationContext
+                    val handler = Handler(Looper.getMainLooper())
+                    handler.postDelayed({
+                        val ok = MangoAccessibilityService.instance
+                            ?.writeIntoSocialChatInput(spoken, clickSendAfter = false) ?: false
+                        if (ok) {
+                            Toast.makeText(appCtx, "Voice written in chat!", Toast.LENGTH_SHORT).show()
+                        } else {
+                            handler.postDelayed({
+                                val retryOk = MangoAccessibilityService.instance
+                                    ?.writeIntoSocialChatInput(spoken, clickSendAfter = false) ?: false
+                                Toast.makeText(
+                                    appCtx,
+                                    if (retryOk) "Voice written in chat!" else "Saved to draft (open chat box & tap Paste)",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }, 380L)
+                        }
+                    }, 320L)
+                } else {
+                    Toast.makeText(this, "Voice text added!", Toast.LENGTH_SHORT).show()
                 }
             }
         }

@@ -25,7 +25,7 @@ object ContactsUiHelper {
     private fun dp(ctx: Context, v: Int): Int =
         (v * ctx.resources.displayMetrics.density).toInt()
 
-    private fun smallPillButton(
+    private fun smallRectButton(
         ctx: Context,
         label: String,
         bgHex: String,
@@ -34,16 +34,16 @@ object ContactsUiHelper {
     ): TextView {
         val bg = GradientDrawable().apply {
             setColor(Color.parseColor(bgHex))
-            cornerRadius = dp(ctx, 16).toFloat()
+            cornerRadius = dp(ctx, 4).toFloat()
         }
         return TextView(ctx).apply {
             text = label
-            textSize = 11f
+            textSize = 10f
             setTypeface(Typeface.DEFAULT_BOLD)
             setTextColor(Color.parseColor(textHex))
             background = bg
             gravity = Gravity.CENTER
-            setPadding(dp(ctx, 12), dp(ctx, 6), dp(ctx, 12), dp(ctx, 6))
+            setPadding(dp(ctx, 8), dp(ctx, 4), dp(ctx, 8), dp(ctx, 4))
             setOnClickListener { onClick() }
         }
     }
@@ -75,9 +75,10 @@ object ContactsUiHelper {
                 setStroke(dp(ctx, 1), Color.parseColor("#E5E5EA"))
             }
             val card = LinearLayout(ctx).apply {
-                orientation = LinearLayout.VERTICAL
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
                 background = cardBg
-                setPadding(dp(ctx, 12), dp(ctx, 12), dp(ctx, 12), dp(ctx, 12))
+                setPadding(dp(ctx, 12), dp(ctx, 11), dp(ctx, 12), dp(ctx, 11))
                 setOnClickListener {
                     showContactProfileDialog(
                         ctx = ctx,
@@ -92,6 +93,13 @@ object ContactsUiHelper {
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = dp(ctx, 10) }
+
+            val leftCol = LinearLayout(ctx).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginEnd = dp(ctx, 10)
+                }
+            }
 
             val topRow = LinearLayout(ctx).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -173,7 +181,7 @@ object ContactsUiHelper {
 
             topRow.addView(avatarView, avatarLp)
             topRow.addView(infoCol)
-            card.addView(topRow)
+            leftCol.addView(topRow)
 
             if (contact.about.isNotBlank()) {
                 val aboutTxt = TextView(ctx).apply {
@@ -181,22 +189,23 @@ object ContactsUiHelper {
                     textSize = 12f
                     setTextColor(Color.parseColor("#3A3A3C"))
                     maxLines = 2
-                    setPadding(0, dp(ctx, 8), 0, dp(ctx, 2))
+                    setPadding(0, dp(ctx, 7), 0, 0)
                 }
-                card.addView(aboutTxt)
+                leftCol.addView(aboutTxt)
             }
+            card.addView(leftCol)
 
-            // Small direct action pills: Call, WhatsApp, Instagram
-            val btnRow = LinearLayout(ctx).apply {
-                orientation = LinearLayout.HORIZONTAL
-                setPadding(0, dp(ctx, 8), 0, 0)
+            // Right-side compact rectangular action buttons: Call, WA, IG
+            val rightCol = LinearLayout(ctx).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.END
             }
-            val pillLp = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
+            val rectLp = LinearLayout.LayoutParams(
+                dp(ctx, 56),
                 LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { marginEnd = dp(ctx, 6) }
+            ).apply { bottomMargin = dp(ctx, 4) }
 
-            val callPill = smallPillButton(ctx, "Call", "#1D1D1F") {
+            val callBtn = smallRectButton(ctx, "Call", "#1D1D1F") {
                 val digits = contact.phone.trim()
                 if (digits.isBlank()) {
                     Toast.makeText(ctx, "No phone number saved", Toast.LENGTH_SHORT).show()
@@ -207,7 +216,7 @@ object ContactsUiHelper {
                 }
             }
 
-            val waPill = smallPillButton(ctx, "WhatsApp", "#25D366") {
+            val waBtn = smallRectButton(ctx, "WA", "#25D366") {
                 val digits = contact.phone.replace(Regex("[^\\d]"), "")
                 if (digits.isBlank()) {
                     Toast.makeText(ctx, "No phone number saved", Toast.LENGTH_SHORT).show()
@@ -218,7 +227,7 @@ object ContactsUiHelper {
                 }
             }
 
-            val igPill = smallPillButton(ctx, "Instagram", "#E1306C") {
+            val igBtn = smallRectButton(ctx, "IG", "#E1306C") {
                 val handle = contact.socialDetail.trim().trimStart('@')
                 if (handle.isBlank()) {
                     Toast.makeText(ctx, "No Instagram handle saved", Toast.LENGTH_SHORT).show()
@@ -228,10 +237,10 @@ object ContactsUiHelper {
                 }
             }
 
-            btnRow.addView(callPill, pillLp)
-            btnRow.addView(waPill, pillLp)
-            btnRow.addView(igPill)
-            card.addView(btnRow)
+            rightCol.addView(callBtn, rectLp)
+            rightCol.addView(waBtn, rectLp)
+            rightCol.addView(igBtn, LinearLayout.LayoutParams(dp(ctx, 56), LinearLayout.LayoutParams.WRAP_CONTENT))
+            card.addView(rightCol)
             container.addView(card, cardLp)
         }
     }
@@ -255,7 +264,7 @@ object ContactsUiHelper {
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(0, 0, 0, dp(ctx, 10))
             }
-            val photoBtn = smallPillButton(
+            val photoBtn = smallRectButton(
                 ctx,
                 if (existing.avatarPath.isNotBlank()) "Change Profile Photo" else "+ Add Profile Photo",
                 "#FF9F0A"

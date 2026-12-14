@@ -216,10 +216,13 @@ class MangoBubbleService : Service() {
             setStroke(dp(1), Color.parseColor("#E5E5EA"))
         }
 
+        var sizeMode = 1 // 0=S, 1=M, 2=L
+        val screenWidth = resources.displayMetrics.widthPixels
+
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = cardBg
-            setPadding(dp(16), dp(14), dp(16), dp(14))
+            setPadding(dp(14), dp(12), dp(14), dp(12))
             elevation = dp(10).toFloat()
         }
 
@@ -229,23 +232,32 @@ class MangoBubbleService : Service() {
         }
 
         val title = TextView(this).apply {
-            text = MangoBotState.snapshot.contactName
-            textSize = 15f
+            text = "⋮⋮ ${MangoBotState.snapshot.contactName}"
+            textSize = 14f
             setTextColor(Color.parseColor("#1D1D1F"))
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
+        val sizeBtn = Button(this).apply {
+            text = "M"
+            textSize = 11f
+            setPadding(dp(8), 0, dp(8), 0)
+        }
         val closeBtn = Button(this).apply {
             text = "✕"
+            textSize = 11f
+            setPadding(dp(8), 0, dp(8), 0)
             setOnClickListener { hidePanel() }
         }
+        val miniBtnLp = LinearLayout.LayoutParams(dp(40), dp(34)).apply { marginStart = dp(4) }
         topRow.addView(title)
-        topRow.addView(closeBtn)
+        topRow.addView(sizeBtn, miniBtnLp)
+        topRow.addView(closeBtn, miniBtnLp)
 
         val meta = TextView(this).apply {
             text = MangoBotState.snapshot.statusText
-            textSize = 12f
+            textSize = 11f
             setTextColor(Color.parseColor("#86868B"))
-            setPadding(0, dp(2), 0, dp(10))
+            setPadding(0, dp(2), 0, dp(8))
         }
 
         val editBg = GradientDrawable().apply {
@@ -254,7 +266,7 @@ class MangoBubbleService : Service() {
         }
         val edit = EditText(this).apply {
             setText(MangoBotState.snapshot.draftedReply)
-            hint = "Open a chat in WhatsApp/Instagram and tap Read..."
+            hint = "Open WhatsApp/IG chat & tap Read or Voice..."
             textSize = 13f
             minLines = 3
             setTextColor(Color.parseColor("#1D1D1F"))
@@ -275,8 +287,10 @@ class MangoBubbleService : Service() {
             text = "Voice"
             textSize = 11f
             setOnClickListener {
+                hidePanel()
                 val vi = Intent(this@MangoBubbleService, VoiceInputActivity::class.java).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    putExtra("write_to_chat", true)
                 }
                 startActivity(vi)
             }
@@ -356,14 +370,56 @@ class MangoBubbleService : Service() {
             WindowManager.LayoutParams.TYPE_PHONE
         }
 
+        val initialWidth = (screenWidth * 0.88).toInt()
         val params = WindowManager.LayoutParams(
-            (resources.displayMetrics.widthPixels * 0.90).toInt(),
+            initialWidth,
             WindowManager.LayoutParams.WRAP_CONTENT,
             type,
             WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
             PixelFormat.TRANSLUCENT
         ).apply {
-            gravity = Gravity.CENTER
+            gravity = Gravity.TOP or Gravity.START
+            x = ((screenWidth - initialWidth) / 2).coerceAtLeast(0)
+            y = dp(90)
+        }
+
+        // Drag header (⋮⋮) to move the Bot screen anywhere over WhatsApp/Instagram
+        var pInitialX = 0
+        var pInitialY = 0
+        var pTouchX = 0f
+        var pTouchY = 0f
+        topRow.setOnTouchListener { _, ev ->
+            when (ev.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    pInitialX = params.x
+                    pInitialY = params.y
+                    pTouchX = ev.rawX
+                    pTouchY = ev.rawY
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    params.x = (pInitialX + (ev.rawX - pTouchX).toInt()).coerceAtLeast(0)
+                    params.y = (pInitialY + (ev.rawY - pTouchY).toInt()).coerceAtLeast(0)
+                    windowManager.updateViewLayout(card, params)
+                    true
+                }
+                else -> false
+            }
+        }
+
+        // Cycle Bot panel size S -> M -> L
+        sizeBtn.setOnClickListener {
+            sizeMode = (sizeMode + 1) % 3
+            val (ratio, lines, label) = when (sizeMode) {
+                0 -> Triple(0.72, 2, "S")
+                2 -> Triple(0.96, 6, "L")
+                else -> Triple(0.88, 3, "M")
+            }
+            sizeBtn.text = label
+            edit.minLines = lines
+            params.width = (screenWidth * ratio).toInt()
+            params.x = params.x.coerceAtMost((screenWidth - params.width).coerceAtLeast(0))
+            windowManager.updateViewLayout(card, params)
         }
 
         panelView = card
