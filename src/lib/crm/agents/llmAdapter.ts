@@ -4,6 +4,7 @@ export interface LlmGenerateRequest {
   systemPrompt: string;
   userPrompt: string;
   preferredProvider?: LlmProviderName;
+  overrideGeminiKey?: string;
   temperature?: number;
   maxTokens?: number;
 }
@@ -46,9 +47,10 @@ async function callGemini(
   systemPrompt: string,
   userPrompt: string,
   temperature = 0.45,
-  maxTokens = 700
+  maxTokens = 700,
+  overrideKey?: string
 ): Promise<LlmGenerateResponse | null> {
-  const apiKey = process.env.GEMINI_API_KEY;
+  const apiKey = overrideKey?.trim() || process.env.GEMINI_API_KEY;
   if (!apiKey) return null;
   const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
@@ -158,14 +160,17 @@ async function callAnthropic(
 export async function generateWithLlm(
   req: LlmGenerateRequest
 ): Promise<LlmGenerateResponse | null> {
-  const chosen = detectAvailableProvider(req.preferredProvider);
+  const chosen = req.overrideGeminiKey?.trim()
+    ? "gemini"
+    : detectAvailableProvider(req.preferredProvider);
   try {
     if (chosen === "gemini") {
       const out = await callGemini(
         req.systemPrompt,
         req.userPrompt,
         req.temperature,
-        req.maxTokens
+        req.maxTokens,
+        req.overrideGeminiKey
       );
       if (out) return out;
     }

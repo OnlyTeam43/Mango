@@ -270,6 +270,8 @@ export function captureInboundLead(
     instagramHandle?: string;
     company?: string;
     location?: string;
+    about?: string;
+    approxDealPrice?: number;
     source: CrmChannelSource;
     campaignName?: string;
     message?: string;
@@ -314,6 +316,11 @@ export function captureInboundLead(
 
     const updatedContact: CrmContact = {
       ...existing,
+      about: payload.about?.trim() || existing.about,
+      approxDealPrice:
+        typeof payload.approxDealPrice === "number" && payload.approxDealPrice > 0
+          ? payload.approxDealPrice
+          : existing.approxDealPrice,
       messages: refreshedMessages,
       memory: updatedMemory,
       aiScore: score.total,
@@ -395,6 +402,11 @@ export function captureInboundLead(
     company: (payload.company ?? "").trim(),
     role: "Lead",
     location: (payload.location ?? "India").trim(),
+    about: payload.about?.trim() || undefined,
+    approxDealPrice:
+      typeof payload.approxDealPrice === "number" && payload.approxDealPrice > 0
+        ? payload.approxDealPrice
+        : 23988,
     source: payload.source,
     campaignName: payload.campaignName,
     tags: [payload.source, "New"],
@@ -430,7 +442,7 @@ export function captureInboundLead(
     title: `${created.company || created.name} — Inbound ${payload.source}`,
     contactId: created.id,
     stageId: "new_lead",
-    value: 23988,
+    value: created.approxDealPrice ?? 23988,
     probability: 15,
     expectedCloseDate: new Date(Date.now() + 14 * 86400000)
       .toISOString()

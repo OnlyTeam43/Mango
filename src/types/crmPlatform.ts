@@ -132,6 +132,8 @@ export interface CrmContact {
   company: string;
   role: string;
   location: string;
+  about?: string;
+  approxDealPrice?: number;
   source: CrmChannelSource;
   campaignName?: string;
   tags: string[];

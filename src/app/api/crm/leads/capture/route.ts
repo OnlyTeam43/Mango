@@ -23,6 +23,8 @@ const LeadCaptureBodySchema = z.object({
   instagramHandle: z.string().optional(),
   company: z.string().optional(),
   location: z.string().optional(),
+  about: z.string().optional(),
+  approxDealPrice: z.number().min(0).optional(),
   source: CrmChannelSourceSchema.default("website_form"),
   campaignName: z.string().optional(),
   message: z.string().optional(),
@@ -43,6 +45,8 @@ export async function POST(req: Request) {
         { status: 400, headers: CORS_HEADERS }
       );
     }
+
+    const overrideGeminiKey = req.headers.get("x-gemini-api-key") ?? undefined;
 
     const ctx = await resolveCrmWorkspaceContext(req);
     const loaded = ctx
@@ -66,6 +70,7 @@ export async function POST(req: Request) {
         contact: captured.contact,
         docs: captured.nextState.knowledgeDocs,
         channel: parsed.data.source,
+        overrideGeminiKey,
       });
       suggestedReply = drafted.reply;
       providerUsed = drafted.providerUsed;

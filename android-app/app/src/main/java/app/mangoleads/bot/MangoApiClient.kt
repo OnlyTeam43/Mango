@@ -13,6 +13,117 @@ import java.util.concurrent.Executors
 object MangoApiClient {
     private val executor = Executors.newSingleThreadExecutor()
 
+    private fun mapTagToSource(tag: String): String = when {
+        tag.contains("WhatsApp", ignoreCase = true) -> "whatsapp"
+        tag.contains("Instagram", ignoreCase = true) -> "instagram_dm"
+        tag.contains("Meta", ignoreCase = true) || tag.contains("Facebook", ignoreCase = true) -> "facebook_ad"
+        tag.contains("Google", ignoreCase = true) -> "google_ad"
+        else -> "website_form"
+    }
+
+    fun syncManualContactToCloud(context: Context, contact: MobileContact) {
+        val serverUrl = MangoBotState.getServerUrl(context).trimEnd('/')
+        val token = MangoBotState.getPairingToken(context)
+        val geminiKey = MangoBotState.getGeminiApiKey(context)
+
+        executor.execute {
+            runCatching {
+                val url = URL("$serverUrl/api/crm/leads/capture")
+                val conn = (url.openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 10000
+                    readTimeout = 15000
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json")
+                    if (token.isNotBlank()) setRequestProperty("Authorization", "Bearer $token")
+                    if (geminiKey.isNotBlank()) setRequestProperty("x-gemini-api-key", geminiKey)
+                }
+
+                val body = JSONObject().apply {
+                    put("name", contact.name)
+                    if (contact.phone.isNotBlank()) put("phone", contact.phone)
+                    if (contact.socialDetail.isNotBlank()) {
+                        if (contact.socialDetail.contains("@") && contact.socialDetail.contains(".")) {
+                            put("email", contact.socialDetail)
+                        } else {
+                            put("instagramHandle", contact.socialDetail)
+                        }
+                    }
+                    if (contact.about.isNotBlank()) put("about", contact.about)
+                    val numericPrice = contact.approxDealPrice.replace(Regex("[^\\d]"), "").toIntOrNull()
+                    if (numericPrice != null && numericPrice > 0) {
+                        put("approxDealPrice", numericPrice)
+                    }
+                    put("source", mapTagToSource(contact.socialTag))
+                    put("message", contact.about.ifBlank { "Manual mobile contact" })
+                }
+
+                OutputStreamWriter(conn.outputStream).use { it.write(body.toString()) }
+                conn.responseCode
+            }
+        }
+    }
+
+    fun pullCloudContacts(context: Context, onDone: (Boolean, String) -> Unit) {
+        val serverUrl = MangoBotState.getServerUrl(context).trimEnd('/')
+        val token = MangoBotState.getPairingToken(context)
+        if (token.isBlank()) {
+            onDone(false, "Showing local contacts (add Pairing Key in Settings to sync)")
+            return
+        }
+
+        executor.execute {
+            try {
+                val url = URL("$serverUrl/api/crm/state")
+                val conn = (url.openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 10000
+                    readTimeout = 15000
+                    setRequestProperty("Authorization", "Bearer $token")
+                }
+                val code = conn.responseCode
+                if (code !in 200..299) {
+                    onDone(false, "Sync HTTP $code")
+                    return@execute
+                }
+                val text = BufferedReader(InputStreamReader(conn.inputStream)).use { it.readText() }
+                val json = JSONObject(text)
+                val contactsArr = json.optJSONObject("state")?.optJSONArray("contacts")
+                if (contactsArr != null) {
+                    val synced = mutableListOf<MobileContact>()
+                    for (i in 0 until contactsArr.length()) {
+                        val c = contactsArr.getJSONObject(i)
+                        val src = c.optString("source", "whatsapp")
+                        val tag = when (src) {
+                            "instagram_dm", "instagram_comment" -> "Instagram DM"
+                            "whatsapp" -> "WhatsApp"
+                            "facebook_ad" -> "Meta Ad"
+                            "google_ad" -> "Google Ad"
+                            else -> "Website"
+                        }
+                        synced.add(
+                            MobileContact(
+                                id = c.optString("id"),
+                                name = c.optString("name"),
+                                phone = c.optString("phone"),
+                                socialDetail = c.optString("instagramHandle").ifBlank { c.optString("email") },
+                                about = c.optString("about").ifBlank {
+                                    c.optJSONObject("memory")?.optString("summary") ?: ""
+                                },
+                                approxDealPrice = c.optString("approxDealPrice", ""),
+                                socialTag = tag
+                            )
+                        )
+                    }
+                    MangoBotState.saveContacts(context, synced)
+                    onDone(true, "Synced ${synced.size} contacts")
+                }
+            } catch (e: Exception) {
+                onDone(false, "Offline: ${e.message ?: "network error"}")
+            }
+        }
+    }
+
     fun analyzeAndSyncChat(
         context: Context,
         contactName: String,
@@ -23,13 +134,14 @@ object MangoApiClient {
     ) {
         val serverUrl = MangoBotState.getServerUrl(context).trimEnd('/')
         val token = MangoBotState.getPairingToken(context)
+        val geminiKey = MangoBotState.getGeminiApiKey(context)
         val unread = MangoBotState.snapshot.unreadCount
 
         MangoBotState.updateSnapshot {
             it.copy(
                 contactName = contactName,
                 channel = channel,
-                statusText = "Analyzing chat & syncing to website..."
+                statusText = "Reading chat & drafting reply..."
             )
         }
 
@@ -42,13 +154,12 @@ object MangoApiClient {
                     readTimeout = 15000
                     doOutput = true
                     setRequestProperty("Content-Type", "application/json")
-                    if (token.isNotBlank()) {
-                        setRequestProperty("Authorization", "Bearer $token")
-                    }
+                    if (token.isNotBlank()) setRequestProperty("Authorization", "Bearer $token")
+                    if (geminiKey.isNotBlank()) setRequestProperty("x-gemini-api-key", geminiKey)
                 }
 
                 val msgArray = JSONArray()
-                visibleMessages.takeLast(10).forEach { msg ->
+                visibleMessages.takeLast(12).forEach { msg ->
                     msgArray.put(
                         JSONObject().apply {
                             put("sender", msg.sender)
@@ -66,10 +177,7 @@ object MangoApiClient {
                     put("visibleMessages", msgArray)
                 }
 
-                OutputStreamWriter(conn.outputStream).use { writer ->
-                    writer.write(body.toString())
-                    writer.flush()
-                }
+                OutputStreamWriter(conn.outputStream).use { it.write(body.toString()) }
 
                 val code = conn.responseCode
                 val stream = if (code in 200..299) conn.inputStream else conn.errorStream
@@ -82,6 +190,22 @@ object MangoApiClient {
                     val sentiment = contact?.optString("sentiment", "neutral") ?: "neutral"
                     val drafted = json.optString("draftedReply", "")
                     val persisted = json.optBoolean("persistedToCloud", false)
+                    val summary = contact?.optString("summary", "") ?: ""
+
+                    // Save/update directly into Android Contacts list too
+                    MangoBotState.upsertContact(
+                        context,
+                        MobileContact(
+                            id = contact?.optString("id")?.ifBlank { "c_${contactName.hashCode()}" }
+                                ?: "c_${contactName.hashCode()}",
+                            name = contactName,
+                            phone = phone ?: contact?.optString("phone") ?: "",
+                            socialDetail = instagramHandle ?: contact?.optString("instagramHandle") ?: "",
+                            about = summary.ifBlank { visibleMessages.lastOrNull()?.text ?: "" },
+                            approxDealPrice = "23988",
+                            socialTag = if (channel.contains("instagram")) "Instagram DM" else "WhatsApp"
+                        )
+                    )
 
                     MangoBotState.updateSnapshot {
                         it.copy(
@@ -91,17 +215,17 @@ object MangoApiClient {
                             sentiment = sentiment,
                             draftedReply = drafted,
                             persistedToCloud = persisted,
-                            statusText = if (persisted) "Synced to Website DB" else "Draft ready (pair token to cloud-save)"
+                            statusText = if (persisted) "Saved & Ready" else "Draft Ready"
                         )
                     }
                 } else {
                     MangoBotState.updateSnapshot {
-                        it.copy(statusText = "Sync error HTTP $code")
+                        it.copy(statusText = "Sync HTTP $code")
                     }
                 }
             } catch (e: Exception) {
                 MangoBotState.updateSnapshot {
-                    it.copy(statusText = "Offline / error: ${e.message ?: "check network"}")
+                    it.copy(statusText = "Offline: ${e.message ?: "check network"}")
                 }
             }
         }

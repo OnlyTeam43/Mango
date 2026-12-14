@@ -9,7 +9,9 @@ import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -32,6 +34,7 @@ class MangoBubbleService : Service() {
     private var titleText: TextView? = null
     private var metaText: TextView? = null
     private var draftEdit: EditText? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     private fun dp(value: Int): Int =
         (value * resources.displayMetrics.density).toInt()
@@ -109,14 +112,15 @@ class MangoBubbleService : Service() {
         val icon = ImageView(this).apply {
             setImageResource(R.drawable.ic_mango_mark)
         }
-        val iconLp = FrameLayout.LayoutParams(dp(28), dp(28), Gravity.CENTER)
-        circle.addView(icon, iconLp)
+        circle.addView(icon, FrameLayout.LayoutParams(dp(26), dp(26), Gravity.CENTER))
 
-        val circleLp = FrameLayout.LayoutParams(dp(54), dp(54)).apply {
-            topMargin = dp(4)
-            marginEnd = dp(4)
-        }
-        wrapper.addView(circle, circleLp)
+        wrapper.addView(
+            circle,
+            FrameLayout.LayoutParams(dp(52), dp(52)).apply {
+                topMargin = dp(4)
+                marginEnd = dp(4)
+            }
+        )
 
         val badgeBg = GradientDrawable().apply {
             setColor(Color.parseColor("#1D1D1F"))
@@ -156,8 +160,8 @@ class MangoBubbleService : Service() {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.END
-            x = dp(14)
-            y = dp(160)
+            x = dp(12)
+            y = dp(150)
         }
 
         var initialX = 0
@@ -195,10 +199,14 @@ class MangoBubbleService : Service() {
         windowManager.addView(wrapper, params)
     }
 
+    private fun hidePanel() {
+        panelView?.let { runCatching { windowManager.removeView(it) } }
+        panelView = null
+    }
+
     private fun togglePanel() {
         if (panelView != null) {
-            runCatching { windowManager.removeView(panelView) }
-            panelView = null
+            hidePanel()
             return
         }
 
@@ -215,16 +223,29 @@ class MangoBubbleService : Service() {
             elevation = dp(10).toFloat()
         }
 
+        val topRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+
         val title = TextView(this).apply {
             text = MangoBotState.snapshot.contactName
             textSize = 15f
             setTextColor(Color.parseColor("#1D1D1F"))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
+        val closeBtn = Button(this).apply {
+            text = "✕"
+            setOnClickListener { hidePanel() }
+        }
+        topRow.addView(title)
+        topRow.addView(closeBtn)
+
         val meta = TextView(this).apply {
             text = MangoBotState.snapshot.statusText
             textSize = 12f
             setTextColor(Color.parseColor("#86868B"))
-            setPadding(0, dp(4), 0, dp(10))
+            setPadding(0, dp(2), 0, dp(10))
         }
 
         val editBg = GradientDrawable().apply {
@@ -233,7 +254,7 @@ class MangoBubbleService : Service() {
         }
         val edit = EditText(this).apply {
             setText(MangoBotState.snapshot.draftedReply)
-            hint = "AI draft appears here..."
+            hint = "Open a chat in WhatsApp/Instagram and tap Read..."
             textSize = 13f
             minLines = 3
             setTextColor(Color.parseColor("#1D1D1F"))
@@ -250,46 +271,64 @@ class MangoBubbleService : Service() {
             setPadding(0, dp(10), 0, 0)
         }
 
-        val analyzeBtn = Button(this).apply {
+        val readBtn = Button(this).apply {
             text = "Read"
             setOnClickListener {
-                MangoAccessibilityService.instance?.triggerManualScreenAnalyze()
-                    ?: Toast.makeText(
-                        this@MangoBubbleService,
-                        "Enable MangoLeads Accessibility",
-                        Toast.LENGTH_SHORT
-                    ).show()
-            }
-        }
-
-        val pasteBtn = Button(this).apply {
-            text = "Paste Draft"
-            setBackgroundColor(Color.parseColor("#FF9F0A"))
-            setTextColor(Color.WHITE)
-            setOnClickListener {
-                val textToPaste = edit.text?.toString()?.trim().orEmpty()
-                if (textToPaste.isNotEmpty()) {
-                    val pasted = MangoAccessibilityService.instance
-                        ?.insertDraftIntoOpenChat(textToPaste) ?: false
+                val ok = MangoAccessibilityService.instance?.triggerManualScreenAnalyze() ?: false
+                if (!ok) {
                     Toast.makeText(
                         this@MangoBubbleService,
-                        if (pasted) "Pasted — review & tap Send!" else "Open chat input first",
+                        "Open WhatsApp/IG chat & enable Accessibility",
                         Toast.LENGTH_SHORT
                     ).show()
                 }
             }
         }
 
-        val closeBtn = Button(this).apply {
-            text = "Hide"
-            setOnClickListener { togglePanel() }
+        val writeInAppBtn = Button(this).apply {
+            text = "Write in App"
+            setOnClickListener {
+                val text = edit.text?.toString()?.trim().orEmpty()
+                if (text.isEmpty()) return@setOnClickListener
+                // Hide overlay so social app keeps clean window focus
+                hidePanel()
+                mainHandler.postDelayed({
+                    val ok = MangoAccessibilityService.instance
+                        ?.writeIntoSocialChatInput(text, clickSendAfter = false) ?: false
+                    Toast.makeText(
+                        this@MangoBubbleService,
+                        if (ok) "Written in chat — review & send!" else "Open WhatsApp/IG chat input first",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }, 140L)
+            }
         }
 
-        actionsRow.addView(analyzeBtn)
-        actionsRow.addView(pasteBtn)
-        actionsRow.addView(closeBtn)
+        val sendNowBtn = Button(this).apply {
+            text = "Send"
+            setBackgroundColor(Color.parseColor("#FF9F0A"))
+            setTextColor(Color.WHITE)
+            setOnClickListener {
+                val text = edit.text?.toString()?.trim().orEmpty()
+                if (text.isEmpty()) return@setOnClickListener
+                hidePanel()
+                mainHandler.postDelayed({
+                    val ok = MangoAccessibilityService.instance
+                        ?.writeIntoSocialChatInput(text, clickSendAfter = true) ?: false
+                    Toast.makeText(
+                        this@MangoBubbleService,
+                        if (ok) "Writing & sending..." else "Open WhatsApp/IG chat input first",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }, 140L)
+            }
+        }
 
-        card.addView(title)
+        actionsRow.addView(readBtn)
+        actionsRow.addView(writeInAppBtn)
+        actionsRow.addView(sendNowBtn)
+
+        card.addView(topRow)
         card.addView(meta)
         card.addView(edit)
         card.addView(actionsRow)
@@ -302,7 +341,7 @@ class MangoBubbleService : Service() {
         }
 
         val params = WindowManager.LayoutParams(
-            (resources.displayMetrics.widthPixels * 0.88).toInt(),
+            (resources.displayMetrics.widthPixels * 0.90).toInt(),
             WindowManager.LayoutParams.WRAP_CONTENT,
             type,
             WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,

@@ -192,6 +192,23 @@ function buildFallbackHumanReply(params: {
     coreLine = knowledgeHits[0].content;
     usedMemoryFact = true;
   } else if (
+    q.includes("hi") ||
+    q.includes("hello") ||
+    q.includes("hey") ||
+    q.includes("namaste")
+  ) {
+    coreLine = `Good to hear from you! How can we help you get started with ${brand.companyName} today?`;
+    usedMemoryFact = true;
+  } else if (
+    q.includes("call") ||
+    q.includes("demo") ||
+    q.includes("meeting") ||
+    q.includes("time")
+  ) {
+    coreLine =
+      "Sure, happy to jump on a quick call and show you everything live. What time works best for you today or tomorrow?";
+    usedMemoryFact = true;
+  } else if (
     q.includes("custom") ||
     q.includes("enterprise") ||
     q.includes("guarantee") ||
@@ -201,8 +218,7 @@ function buildFallbackHumanReply(params: {
       "I'll confirm and get back to you right after checking with our specialist team on the exact details.";
     usedMemoryFact = true;
   } else {
-    const primaryOffer = brand.productsServices[0] || brand.companyName;
-    coreLine = `Happy to walk you through ${primaryOffer} and see how it fits what you're looking for. What outcome are you aiming for first?`;
+    coreLine = `Got your message — happy to help with "${lastInbound.slice(0, 70)}". Could you share a quick detail on what you're looking for so I give you the exact next step?`;
     usedMemoryFact = true;
   }
 
@@ -228,6 +244,7 @@ export async function generateGroundedHumanReply(params: {
   docs: CrmKnowledgeDoc[];
   channel?: CrmChannelSource;
   instruction?: string;
+  overrideGeminiKey?: string;
 }): Promise<{
   reply: string;
   providerUsed: string;
@@ -273,6 +290,7 @@ export async function generateGroundedHumanReply(params: {
     systemPrompt,
     userPrompt,
     preferredProvider: "gemini",
+    overrideGeminiKey: params.overrideGeminiKey,
     temperature: 0.4,
     maxTokens: 320,
   });

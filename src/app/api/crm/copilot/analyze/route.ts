@@ -14,7 +14,7 @@ import { CrmChannelSourceSchema } from "@/types/crmPlatform";
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type, Authorization",
+  "Access-Control-Allow-Headers": "Content-Type, Authorization, x-gemini-api-key",
 };
 
 const CopilotAnalyzeSchema = z.object({
@@ -151,12 +151,14 @@ export async function POST(request: Request) {
       persistedToCloud = saved.ok;
     }
 
+    const overrideGeminiKey = request.headers.get("x-gemini-api-key") ?? undefined;
     const drafted = await generateGroundedHumanReply({
       brand: nextState.brandProfile,
       contact: workingContact,
       docs: nextState.knowledgeDocs,
       channel: data.channel,
       instruction: data.instruction,
+      overrideGeminiKey,
     });
 
     return NextResponse.json(

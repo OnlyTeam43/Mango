@@ -1,7 +1,12 @@
 package app.mangoleads.bot
 
 import android.accessibilityservice.AccessibilityService
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 
@@ -11,10 +16,17 @@ class MangoAccessibilityService : AccessibilityService() {
         @Volatile
         var instance: MangoAccessibilityService? = null
             private set
+
+        private val TARGET_PACKAGES = setOf(
+            "com.whatsapp",
+            "com.whatsapp.w4b",
+            "com.instagram.android"
+        )
     }
 
     private var lastAnalyzedKey: String = ""
     private var lastTriggerMs: Long = 0L
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -31,14 +43,12 @@ class MangoAccessibilityService : AccessibilityService() {
         if (!MangoBotState.isBotEnabled(this)) return
 
         val pkg = event.packageName?.toString() ?: return
-        if (pkg != "com.whatsapp" && pkg != "com.whatsapp.w4b" && pkg != "com.instagram.android") {
-            return
-        }
+        if (pkg !in TARGET_PACKAGES) return
 
         val now = System.currentTimeMillis()
-        if (now - lastTriggerMs < 1500L) return
+        if (now - lastTriggerMs < 1800L) return
 
-        val root = rootInActiveWindow ?: return
+        val root = findTargetAppWindowRoot()?.first ?: return
         val extracted = extractChatFromTree(root, pkg) ?: return
         val signature = "${extracted.channel}:${extracted.contactName}:${extracted.messages.lastOrNull()?.text ?: ""}"
 
@@ -58,10 +68,28 @@ class MangoAccessibilityService : AccessibilityService() {
 
     override fun onInterrupt() {}
 
-    fun triggerManualScreenAnalyze() {
-        val root = rootInActiveWindow ?: return
-        val pkg = root.packageName?.toString() ?: return
-        val extracted = extractChatFromTree(root, pkg) ?: return
+    private fun findTargetAppWindowRoot(): Pair<AccessibilityNodeInfo, String>? {
+        val activeRoot = rootInActiveWindow
+        val activePkg = activeRoot?.packageName?.toString()
+        if (activeRoot != null && activePkg in TARGET_PACKAGES) {
+            return activeRoot to activePkg!!
+        }
+
+        // Fallback across interactive windows so floating overlay doesn't mask WhatsApp/Instagram
+        val allWindows = windows ?: emptyList()
+        for (w in allWindows) {
+            val r = w.root ?: continue
+            val pkg = r.packageName?.toString() ?: continue
+            if (pkg in TARGET_PACKAGES && pkg != packageName) {
+                return r to pkg
+            }
+        }
+        return null
+    }
+
+    fun triggerManualScreenAnalyze(): Boolean {
+        val (root, pkg) = findTargetAppWindowRoot() ?: return false
+        val extracted = extractChatFromTree(root, pkg) ?: return false
         MangoApiClient.analyzeAndSyncChat(
             context = this,
             contactName = extracted.contactName,
@@ -70,27 +98,88 @@ class MangoAccessibilityService : AccessibilityService() {
             channel = extracted.channel,
             visibleMessages = extracted.messages
         )
+        return true
     }
 
-    /** Pastes reviewed text into the open reply input box. Never taps Send automatically. */
-    fun insertDraftIntoOpenChat(draftText: String): Boolean {
-        val root = rootInActiveWindow ?: return false
-        val inputNode = findEditableNode(root) ?: return false
+    /**
+     * Writes the reviewed text directly into WhatsApp / Instagram's open chat box.
+     * If `clickSendAfter` is true (triggered ONLY when user manually taps Send in the review card),
+     * it also taps the app's Send button after writing the text.
+     */
+    fun writeIntoSocialChatInput(draftText: String, clickSendAfter: Boolean): Boolean {
+        val (root, pkg) = findTargetAppWindowRoot() ?: return false
+        val inputNode = findComposerInputNode(root, pkg) ?: return false
+
+        inputNode.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+        inputNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+
         val args = Bundle().apply {
             putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, draftText)
         }
-        val focusOk = inputNode.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
-        val setOk = inputNode.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
-        return focusOk || setOk
+        var setOk = inputNode.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+
+        if (!setOk) {
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            cm.setPrimaryClip(ClipData.newPlainText("MangoLeads", draftText))
+            setOk = inputNode.performAction(AccessibilityNodeInfo.ACTION_PASTE)
+        }
+
+        if (setOk && clickSendAfter) {
+            mainHandler.postDelayed({
+                val (freshRoot, freshPkg) = findTargetAppWindowRoot() ?: return@postDelayed
+                val sendBtn = findSendButtonNode(freshRoot, freshPkg)
+                sendBtn?.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            }, 180L)
+        }
+
+        return setOk
     }
 
-    private fun findEditableNode(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+    private fun findComposerInputNode(root: AccessibilityNodeInfo, pkg: String): AccessibilityNodeInfo? {
+        val candidates = mutableListOf<AccessibilityNodeInfo>()
+        collectEditableNodes(root, candidates)
+        if (candidates.isEmpty()) return null
+
+        val preferredId = candidates.firstOrNull { node ->
+            val id = node.viewIdResourceName.orEmpty().lowercase()
+            when {
+                pkg.startsWith("com.whatsapp") -> id.contains("entry")
+                pkg == "com.instagram.android" -> id.contains("composer") || id.contains("edittext")
+                else -> false
+            }
+        }
+        // Fallback: bottom-most visible editable node (composer is always at bottom of chat)
+        return preferredId ?: candidates.lastOrNull()
+    }
+
+    private fun collectEditableNodes(node: AccessibilityNodeInfo, out: MutableList<AccessibilityNodeInfo>) {
         if (node.isEditable && node.isVisibleToUser) {
-            return node
+            out.add(node)
         }
         for (i in 0 until node.childCount) {
             val child = node.getChild(i) ?: continue
-            val hit = findEditableNode(child)
+            collectEditableNodes(child, out)
+        }
+    }
+
+    private fun findSendButtonNode(node: AccessibilityNodeInfo, pkg: String): AccessibilityNodeInfo? {
+        if (node.isVisibleToUser && node.isClickable) {
+            val id = node.viewIdResourceName.orEmpty().lowercase()
+            val desc = node.contentDescription?.toString().orEmpty().lowercase()
+            val txt = node.text?.toString().orEmpty().lowercase()
+
+            val idMatch = when {
+                pkg.startsWith("com.whatsapp") -> id.endsWith(":id/send")
+                pkg == "com.instagram.android" -> id.contains("button_send") || id.contains("send")
+                else -> false
+            }
+            if (idMatch || desc == "send" || txt == "send") {
+                return node
+            }
+        }
+        for (i in 0 until node.childCount) {
+            val child = node.getChild(i) ?: continue
+            val hit = findSendButtonNode(child, pkg)
             if (hit != null) return hit
         }
         return null
@@ -108,47 +197,64 @@ class MangoAccessibilityService : AccessibilityService() {
         val isIg = pkg == "com.instagram.android"
         val channel = if (isIg) "instagram_dm" else "whatsapp"
 
-        val texts = mutableListOf<String>()
-        collectVisibleTexts(root, texts)
-        if (texts.size < 2) return null
+        var explicitHeader: String? = null
+        val explicitMessages = mutableListOf<String>()
+        val allTexts = mutableListOf<String>()
 
-        // Skip generic app chrome strings
+        inspectTree(root, pkg, onHeader = { explicitHeader = it }, onMsg = { explicitMessages.add(it) }, onAny = { allTexts.add(it) })
+
         val ignoreSet = setOf(
             "Type a message", "Message", "Message...", "Voice call", "Video call",
             "Search", "Camera", "Send", "Emoji", "Attach", "Online", "typing...",
-            "Back", "More options", "Chats", "Updates", "Calls"
+            "Back", "More options", "Chats", "Updates", "Calls", "Communities", "Tools"
         )
-        val filtered = texts.filter { t ->
-            t.length > 1 && t !in ignoreSet && !t.matches(Regex("^\\d{1,2}:\\d{2}(\\s?[AP]M)?$", RegexOption.IGNORE_CASE))
-        }
-        if (filtered.isEmpty()) return null
 
-        val headerCandidate = filtered.first()
-        val isPhone = headerCandidate.matches(Regex("^\\+?[\\d\\s()-]{7,}$"))
-        val messages = filtered.drop(1).takeLast(10).map { line ->
-            ChatScreenMessage(sender = "lead", text = line)
-        }
+        val cleanedMessages = (if (explicitMessages.isNotEmpty()) explicitMessages else allTexts.drop(1))
+            .filter { t ->
+                t.length > 1 && t !in ignoreSet && !t.matches(Regex("^\\d{1,2}:\\d{2}(\\s?[AP]M)?$", RegexOption.IGNORE_CASE))
+            }
+            .takeLast(12)
 
+        val contactName = explicitHeader ?: allTexts.firstOrNull { it !in ignoreSet && it.length > 1 } ?: return null
+        if (cleanedMessages.isEmpty()) return null
+
+        val isPhone = contactName.matches(Regex("^\\+?[\\d\\s()-]{7,}$"))
         return ExtractedChat(
             channel = channel,
-            contactName = headerCandidate,
-            phone = if (!isIg && isPhone) headerCandidate else null,
-            instagramHandle = if (isIg) "@${headerCandidate.trimStart('@')}" else null,
-            messages = messages
+            contactName = contactName,
+            phone = if (!isIg && isPhone) contactName else null,
+            instagramHandle = if (isIg) "@${contactName.trimStart('@')}" else null,
+            messages = cleanedMessages.map { ChatScreenMessage(sender = "lead", text = it) }
         )
     }
 
-    private fun collectVisibleTexts(node: AccessibilityNodeInfo, out: MutableList<String>) {
+    private fun inspectTree(
+        node: AccessibilityNodeInfo,
+        pkg: String,
+        onHeader: (String) -> Unit,
+        onMsg: (String) -> Unit,
+        onAny: (String) -> Unit
+    ) {
         if (!node.isVisibleToUser) return
         if (!node.isEditable) {
             val txt = node.text?.toString()?.trim()
-            if (!txt.isNullOrEmpty() && out.size < 60) {
-                out.add(txt)
+            if (!txt.isNullOrEmpty()) {
+                val id = node.viewIdResourceName.orEmpty().lowercase()
+                if ((pkg.startsWith("com.whatsapp") && id.contains("conversation_contact_name")) ||
+                    (pkg == "com.instagram.android" && (id.contains("header_title") || id.contains("thread_title")))
+                ) {
+                    onHeader(txt)
+                } else if ((pkg.startsWith("com.whatsapp") && id.contains("message_text")) ||
+                    (pkg == "com.instagram.android" && id.contains("thread_item"))
+                ) {
+                    onMsg(txt)
+                }
+                onAny(txt)
             }
         }
         for (i in 0 until node.childCount) {
             val child = node.getChild(i) ?: continue
-            collectVisibleTexts(child, out)
+            inspectTree(child, pkg, onHeader, onMsg, onAny)
         }
     }
 }

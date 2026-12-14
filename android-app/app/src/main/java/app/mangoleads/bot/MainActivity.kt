@@ -1,6 +1,7 @@
 package app.mangoleads.bot
 
 import android.annotation.SuppressLint
+import android.app.AlertDialog
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Color
@@ -9,6 +10,8 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.text.InputType
+import android.view.Gravity
 import android.view.View
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
@@ -16,10 +19,13 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.Spinner
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
@@ -29,11 +35,16 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.google.android.material.bottomnavigation.BottomNavigationView
+import com.google.android.material.floatingactionbutton.FloatingActionButton
 
 class MainActivity : AppCompatActivity() {
 
-    private lateinit var webView: WebView
+    private lateinit var contactsFrame: FrameLayout
+    private lateinit var contactsListLayout: LinearLayout
+    private lateinit var syncStatusText: TextView
+
     private lateinit var botContainer: ScrollView
+    private lateinit var webView: WebView
     private lateinit var settingsContainer: ScrollView
 
     private lateinit var overlayStatusText: TextView
@@ -74,76 +85,32 @@ class MainActivity : AppCompatActivity() {
             )
         }
 
-        // 1. Mobile-scaled Live Web CRM View (no excessive zoom)
-        webView = WebView(this).apply {
-            setInitialScale(0)
-            settings.apply {
-                javaScriptEnabled = true
-                domStorageEnabled = true
-                useWideViewPort = true
-                loadWithOverviewMode = true
-                textZoom = 100
-                setSupportZoom(false)
-                builtInZoomControls = false
-                displayZoomControls = false
-                mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-                userAgentString = "$userAgentString MangoLeadsAndroid"
-            }
+        // Tab 1 (Default on App Open): Native Contacts Hub with Direct WhatsApp/Instagram & + Add Contact
+        contactsFrame = buildContactsTab()
 
-            val wv = this
-            CookieManager.getInstance().apply {
-                setAcceptCookie(true)
-                setAcceptThirdPartyCookies(wv, true)
-            }
-
-            webChromeClient = WebChromeClient()
-            webViewClient = object : WebViewClient() {
-                override fun shouldOverrideUrlLoading(
-                    view: WebView?,
-                    request: WebResourceRequest?
-                ): Boolean {
-                    val uri = request?.url ?: return false
-                    val scheme = uri.scheme?.lowercase() ?: return false
-                    if (scheme == "http" || scheme == "https") {
-                        // Open Google OAuth or external links outside embedded WebView so OAuth doesn't block user-agent
-                        if (uri.host?.contains("accounts.google.com") == true) {
-                            startActivity(Intent(Intent.ACTION_VIEW, uri))
-                            return true
-                        }
-                        return false
-                    }
-                    runCatching { startActivity(Intent(Intent.ACTION_VIEW, uri)) }
-                    return true
-                }
-            }
-
-            loadUrl("${MangoBotState.getServerUrl(this@MainActivity)}/workspace?section=crm")
-        }
-
+        // Tab 2: Bot Control & Permissions
         botContainer = buildBotTab()
+
+        // Tab 3: Live Web CRM
+        webView = buildWebViewTab()
+
+        // Tab 4: Pairing & Gemini Settings
         settingsContainer = buildSettingsTab()
 
-        contentHost.addView(
-            webView,
-            LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.MATCH_PARENT
-            )
+        val matchParent = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.MATCH_PARENT
         )
-        contentHost.addView(
-            botContainer,
-            LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.MATCH_PARENT
-            )
-        )
-        contentHost.addView(
-            settingsContainer,
-            LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.MATCH_PARENT
-            )
-        )
+        contentHost.addView(contactsFrame, matchParent)
+        contentHost.addView(botContainer, matchParent)
+        contentHost.addView(webView, matchParent)
+        contentHost.addView(settingsContainer, matchParent)
+
+        // Default landing: Contacts visible first!
+        contactsFrame.visibility = View.VISIBLE
+        botContainer.visibility = View.GONE
+        webView.visibility = View.GONE
+        settingsContainer.visibility = View.GONE
 
         val navColors = ColorStateList(
             arrayOf(
@@ -160,20 +127,19 @@ class MainActivity : AppCompatActivity() {
             setBackgroundColor(Color.WHITE)
             itemIconTintList = navColors
             itemTextColor = navColors
-            menu.add(0, 1, 0, "CRM").setIcon(R.drawable.ic_nav_crm)
+            menu.add(0, 1, 0, "Contacts").setIcon(R.drawable.ic_nav_crm)
             menu.add(0, 2, 1, "Bot").setIcon(R.drawable.ic_nav_bot)
-            menu.add(0, 3, 2, "Settings").setIcon(R.drawable.ic_nav_settings)
+            menu.add(0, 3, 2, "Web CRM").setIcon(R.drawable.ic_mango_mark)
+            menu.add(0, 4, 3, "Settings").setIcon(R.drawable.ic_nav_settings)
 
             setOnItemSelectedListener { item ->
-                webView.visibility = if (item.itemId == 1) View.VISIBLE else View.GONE
+                contactsFrame.visibility = if (item.itemId == 1) View.VISIBLE else View.GONE
                 botContainer.visibility = if (item.itemId == 2) View.VISIBLE else View.GONE
-                settingsContainer.visibility = if (item.itemId == 3) View.VISIBLE else View.GONE
+                webView.visibility = if (item.itemId == 3) View.VISIBLE else View.GONE
+                settingsContainer.visibility = if (item.itemId == 4) View.VISIBLE else View.GONE
                 true
             }
         }
-
-        botContainer.visibility = View.GONE
-        settingsContainer.visibility = View.GONE
 
         root.addView(contentHost)
         root.addView(nav)
@@ -193,17 +159,342 @@ class MainActivity : AppCompatActivity() {
             }
         )
 
+        MangoBotState.addContactListener(this) { list ->
+            contactsListLayout.post { renderContactsList(list) }
+        }
+
         MangoBotState.addListener { snap ->
             livePreviewText.post {
                 livePreviewText.text =
                     "Unread: ${snap.unreadCount}\nLead: ${snap.contactName} (${snap.channel})\nScore: ${snap.aiScore}/100 · ${snap.statusText}\nDraft: ${snap.draftedReply}"
             }
         }
+
+        MangoApiClient.pullCloudContacts(this) { _, status ->
+            syncStatusText.post { syncStatusText.text = status }
+        }
     }
 
     override fun onResume() {
         super.onResume()
         refreshPermissionStatus()
+    }
+
+    private fun buildContactsTab(): FrameLayout {
+        val frame = FrameLayout(this)
+
+        val outerCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+
+        // Clean Header Bar
+        val topBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(Color.WHITE)
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+        }
+        val titleCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val titleTxt = TextView(this).apply {
+            text = "Contacts"
+            textSize = 20f
+            setTextColor(Color.parseColor("#1D1D1F"))
+        }
+        syncStatusText = TextView(this).apply {
+            text = "Ready"
+            textSize = 11f
+            setTextColor(Color.parseColor("#86868B"))
+        }
+        titleCol.addView(titleTxt)
+        titleCol.addView(syncStatusText)
+
+        val syncBtn = Button(this).apply {
+            text = "Sync"
+            setOnClickListener {
+                syncStatusText.text = "Syncing..."
+                MangoApiClient.pullCloudContacts(this@MainActivity) { _, msg ->
+                    syncStatusText.post { syncStatusText.text = msg }
+                }
+            }
+        }
+        topBar.addView(titleCol)
+        topBar.addView(syncBtn)
+
+        val scroll = ScrollView(this)
+        contactsListLayout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(12), dp(14), dp(84))
+        }
+        scroll.addView(contactsListLayout)
+
+        outerCol.addView(topBar)
+        outerCol.addView(
+            scroll,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                0,
+                1f
+            )
+        )
+
+        val addFab = FloatingActionButton(this).apply {
+            setImageResource(android.R.drawable.ic_input_add)
+            backgroundTintList = ColorStateList.valueOf(Color.parseColor("#FF9F0A"))
+            imageTintList = ColorStateList.valueOf(Color.WHITE)
+            setOnClickListener { showAddContactDialog() }
+        }
+        val fabLp = FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.WRAP_CONTENT,
+            FrameLayout.LayoutParams.WRAP_CONTENT,
+            Gravity.BOTTOM or Gravity.END
+        ).apply {
+            marginEnd = dp(18)
+            bottomMargin = dp(18)
+        }
+
+        frame.addView(
+            outerCol,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        )
+        frame.addView(addFab, fabLp)
+        return frame
+    }
+
+    private fun renderContactsList(contacts: List<MobileContact>) {
+        contactsListLayout.removeAllViews()
+
+        if (contacts.isEmpty()) {
+            val emptyTxt = TextView(this).apply {
+                text = "No contacts yet. Tap + to add your first lead."
+                textSize = 13f
+                setTextColor(Color.parseColor("#86868B"))
+                setPadding(dp(12), dp(32), dp(12), dp(12))
+            }
+            contactsListLayout.addView(emptyTxt)
+            return
+        }
+
+        contacts.forEach { contact ->
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = roundedCard()
+                setPadding(dp(14), dp(14), dp(14), dp(14))
+            }
+            val cardLp = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(10) }
+
+            val topRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            val nameTxt = TextView(this).apply {
+                text = contact.name
+                textSize = 15f
+                setTextColor(Color.parseColor("#1D1D1F"))
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            }
+
+            val tagBg = GradientDrawable().apply {
+                setColor(Color.parseColor("#FFF4E0"))
+                cornerRadius = dp(8).toFloat()
+            }
+            val tagTxt = TextView(this).apply {
+                text = contact.socialTag
+                textSize = 11f
+                setTextColor(Color.parseColor("#D97706"))
+                background = tagBg
+                setPadding(dp(8), dp(3), dp(8), dp(3))
+            }
+            topRow.addView(nameTxt)
+            topRow.addView(tagTxt)
+
+            val metaParts = listOfNotNull(
+                contact.phone.ifBlank { null },
+                contact.socialDetail.ifBlank { null },
+                contact.approxDealPrice.ifBlank { null }?.let { "₹$it" }
+            )
+            val metaTxt = TextView(this).apply {
+                text = metaParts.joinToString(" · ")
+                textSize = 12f
+                setTextColor(Color.parseColor("#86868B"))
+                setPadding(0, dp(4), 0, dp(4))
+            }
+
+            card.addView(topRow)
+            if (metaParts.isNotEmpty()) card.addView(metaTxt)
+
+            if (contact.about.isNotBlank()) {
+                val aboutTxt = TextView(this).apply {
+                    text = contact.about
+                    textSize = 12f
+                    setTextColor(Color.parseColor("#1D1D1F"))
+                    setPadding(0, dp(2), 0, dp(10))
+                }
+                card.addView(aboutTxt)
+            }
+
+            val btnRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setPadding(0, dp(6), 0, 0)
+            }
+
+            val waBtn = Button(this).apply {
+                text = "WhatsApp"
+                setBackgroundColor(Color.parseColor("#25D366"))
+                setTextColor(Color.WHITE)
+                textSize = 12f
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginEnd = dp(8)
+                }
+                setOnClickListener { openWhatsAppDirect(contact.phone) }
+            }
+
+            val igBtn = Button(this).apply {
+                text = "Instagram"
+                setBackgroundColor(Color.parseColor("#E1306C"))
+                setTextColor(Color.WHITE)
+                textSize = 12f
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                setOnClickListener { openInstagramDirect(contact.socialDetail) }
+            }
+
+            btnRow.addView(waBtn)
+            btnRow.addView(igBtn)
+            card.addView(btnRow)
+            contactsListLayout.addView(card, cardLp)
+        }
+    }
+
+    private fun openWhatsAppDirect(rawPhone: String) {
+        val digits = rawPhone.replace(Regex("[^\\d]"), "")
+        if (digits.isBlank()) {
+            Toast.makeText(this, "No phone number saved for this contact", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$digits"))
+        runCatching { startActivity(intent) }.onFailure {
+            Toast.makeText(this, "Could not open WhatsApp", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun openInstagramDirect(rawHandle: String) {
+        val handle = rawHandle.trim().trimStart('@')
+        if (handle.isBlank()) {
+            Toast.makeText(this, "No Instagram handle saved for this contact", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val url = if (handle.startsWith("http")) handle else "https://instagram.com/$handle"
+        runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }.onFailure {
+            Toast.makeText(this, "Could not open Instagram", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun showAddContactDialog() {
+        val form = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(14), dp(20), dp(8))
+        }
+
+        val nameInput = EditText(this).apply { hint = "Name *" }
+        val phoneInput = EditText(this).apply {
+            hint = "Phone Number (e.g. +9198...)"
+            inputType = InputType.TYPE_CLASS_PHONE
+        }
+        val socialInput = EditText(this).apply { hint = "Social Media Detail (@instagram / URL)" }
+        val aboutInput = EditText(this).apply { hint = "About / Requirement" }
+        val priceInput = EditText(this).apply {
+            hint = "Approx Deal Price (₹)"
+            inputType = InputType.TYPE_CLASS_NUMBER
+        }
+        val tags = arrayOf("Instagram DM", "WhatsApp", "Meta Ad", "Google Ad", "Website", "Other")
+        val tagSpinner = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, tags)
+        }
+
+        form.addView(nameInput)
+        form.addView(phoneInput)
+        form.addView(socialInput)
+        form.addView(aboutInput)
+        form.addView(priceInput)
+        form.addView(tagSpinner)
+
+        AlertDialog.Builder(this)
+            .setTitle("Add Contact")
+            .setView(form)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Save") { _, _ ->
+                val name = nameInput.text.toString().trim()
+                if (name.isEmpty()) {
+                    Toast.makeText(this, "Name is required", Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+                val newContact = MobileContact(
+                    id = "c_${System.currentTimeMillis()}",
+                    name = name,
+                    phone = phoneInput.text.toString().trim(),
+                    socialDetail = socialInput.text.toString().trim(),
+                    about = aboutInput.text.toString().trim(),
+                    approxDealPrice = priceInput.text.toString().trim(),
+                    socialTag = tagSpinner.selectedItem?.toString() ?: "WhatsApp"
+                )
+                MangoBotState.upsertContact(this, newContact)
+                MangoApiClient.syncManualContactToCloud(this, newContact)
+                Toast.makeText(this, "Saved $name", Toast.LENGTH_SHORT).show()
+            }
+            .show()
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun buildWebViewTab(): WebView = WebView(this).apply {
+        setInitialScale(0)
+        settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            useWideViewPort = true
+            loadWithOverviewMode = true
+            textZoom = 100
+            setSupportZoom(false)
+            builtInZoomControls = false
+            displayZoomControls = false
+            mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+            userAgentString = "$userAgentString MangoLeadsAndroid"
+        }
+
+        val wv = this
+        CookieManager.getInstance().apply {
+            setAcceptCookie(true)
+            setAcceptThirdPartyCookies(wv, true)
+        }
+
+        webChromeClient = WebChromeClient()
+        webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(
+                view: WebView?,
+                request: WebResourceRequest?
+            ): Boolean {
+                val uri = request?.url ?: return false
+                val scheme = uri.scheme?.lowercase() ?: return false
+                if (scheme == "http" || scheme == "https") {
+                    if (uri.host?.contains("accounts.google.com") == true) {
+                        startActivity(Intent(Intent.ACTION_VIEW, uri))
+                        return true
+                    }
+                    return false
+                }
+                runCatching { startActivity(Intent(Intent.ACTION_VIEW, uri)) }
+                return true
+            }
+        }
+
+        loadUrl("${MangoBotState.getServerUrl(this@MainActivity)}/workspace?section=crm")
     }
 
     private fun buildBotTab(): ScrollView {
@@ -219,7 +510,7 @@ class MainActivity : AppCompatActivity() {
             setTextColor(Color.parseColor("#1D1D1F"))
         }
         val sub = TextView(this).apply {
-            text = "Reads open WhatsApp or Instagram chats, syncs leads to your CRM, and drafts replies for your review."
+            text = "Reads WhatsApp/Instagram chat, syncs to Contacts & Website, and writes drafted reply directly into the app."
             textSize = 13f
             setTextColor(Color.parseColor("#86868B"))
             setPadding(0, dp(4), 0, dp(16))
@@ -239,11 +530,8 @@ class MainActivity : AppCompatActivity() {
             setTextColor(Color.parseColor("#1D1D1F"))
             setOnCheckedChangeListener { _, checked ->
                 MangoBotState.setBotEnabled(this@MainActivity, checked)
-                if (checked) {
-                    startBubbleIfPermitted()
-                } else {
-                    stopService(Intent(this@MainActivity, MangoBubbleService::class.java))
-                }
+                if (checked) startBubbleIfPermitted()
+                else stopService(Intent(this@MainActivity, MangoBubbleService::class.java))
             }
         }
         toggleCard.addView(masterSwitch)
@@ -258,19 +546,11 @@ class MainActivity : AppCompatActivity() {
             LinearLayout.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(12) }
 
-        overlayStatusText = TextView(this).apply {
-            textSize = 13f
-            setTextColor(Color.parseColor("#1D1D1F"))
-        }
+        overlayStatusText = TextView(this).apply { textSize = 13f; setTextColor(Color.parseColor("#1D1D1F")) }
         val overlayBtn = Button(this).apply {
             text = "1. Grant Floating Bubble"
             setOnClickListener {
-                startActivity(
-                    Intent(
-                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                        Uri.parse("package:$packageName")
-                    )
-                )
+                startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
             }
         }
 
@@ -280,10 +560,8 @@ class MainActivity : AppCompatActivity() {
             setPadding(0, dp(12), 0, 0)
         }
         val notifBtn = Button(this).apply {
-            text = "2. Enable Unread Watcher"
-            setOnClickListener {
-                startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-            }
+            text = "2. Enable Unread Listener"
+            setOnClickListener { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
         }
 
         accessStatusText = TextView(this).apply {
@@ -293,9 +571,7 @@ class MainActivity : AppCompatActivity() {
         }
         val accessBtn = Button(this).apply {
             text = "3. Enable Chat Copilot"
-            setOnClickListener {
-                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-            }
+            setOnClickListener { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
         }
 
         val launchBubbleBtn = Button(this).apply {
@@ -334,7 +610,6 @@ class MainActivity : AppCompatActivity() {
         col.addView(toggleCard)
         col.addView(permsCard, permsLp)
         col.addView(livePreviewText, previewLp)
-
         scroll.addView(col)
         return scroll
     }
@@ -353,30 +628,39 @@ class MainActivity : AppCompatActivity() {
         }
 
         val title = TextView(this).apply {
-            text = "Website Sync Settings"
+            text = "Sync & AI Settings"
             textSize = 17f
             setTextColor(Color.parseColor("#1D1D1F"))
             setPadding(0, 0, 0, dp(12))
         }
 
         val urlInput = EditText(this).apply {
-            hint = "https://mangoleads.vercel.app"
+            hint = "Website URL (https://mangoleads.vercel.app)"
             setText(MangoBotState.getServerUrl(this@MainActivity))
         }
 
         val tokenInput = EditText(this).apply {
-            hint = "mango_mcp_... (from Workspace -> Bot)"
+            hint = "Bot Pairing Key (mango_mcp_...)"
             setText(MangoBotState.getPairingToken(this@MainActivity))
         }
 
+        val geminiInput = EditText(this).apply {
+            hint = "Gemini API Key (AIza... for live human replies)"
+            setText(MangoBotState.getGeminiApiKey(this@MainActivity))
+        }
+
         val saveBtn = Button(this).apply {
-            text = "Save & Reload CRM"
+            text = "Save Settings & Sync"
             setBackgroundColor(Color.parseColor("#FF9F0A"))
             setTextColor(Color.WHITE)
             setOnClickListener {
                 MangoBotState.setServerUrl(this@MainActivity, urlInput.text.toString())
                 MangoBotState.setPairingToken(this@MainActivity, tokenInput.text.toString())
+                MangoBotState.setGeminiApiKey(this@MainActivity, geminiInput.text.toString())
                 webView.loadUrl("${MangoBotState.getServerUrl(this@MainActivity)}/workspace?section=crm")
+                MangoApiClient.pullCloudContacts(this@MainActivity) { _, msg ->
+                    syncStatusText.post { syncStatusText.text = msg }
+                }
                 Toast.makeText(this@MainActivity, "Saved!", Toast.LENGTH_SHORT).show()
             }
         }
@@ -388,6 +672,7 @@ class MainActivity : AppCompatActivity() {
         card.addView(title)
         card.addView(urlInput)
         card.addView(tokenInput)
+        card.addView(geminiInput)
         card.addView(saveBtn, btnLp)
         col.addView(card)
         scroll.addView(col)
@@ -400,17 +685,13 @@ class MainActivity : AppCompatActivity() {
             return
         }
         val intent = Intent(this, MangoBubbleService::class.java)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            startForegroundService(intent)
-        } else {
-            startService(intent)
-        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent)
+        else startService(intent)
     }
 
     private fun refreshPermissionStatus() {
         val hasOverlay = Settings.canDrawOverlays(this)
-        val hasNotif = NotificationManagerCompat.getEnabledListenerPackages(this)
-            .contains(packageName)
+        val hasNotif = NotificationManagerCompat.getEnabledListenerPackages(this).contains(packageName)
         val hasAccess = MangoAccessibilityService.instance != null
 
         overlayStatusText.text = "1. Floating Bubble: ${if (hasOverlay) "Granted" else "Needed"}"
