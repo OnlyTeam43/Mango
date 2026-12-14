@@ -386,6 +386,25 @@ export function WorkspaceClient() {
     const supabase = createSupabaseBrowserClient();
     let mounted = true;
 
+    // Accept OAuth session tokens passed back from Android deep-link (mangoleads://auth)
+    const hash = window.location.hash;
+    if (hash.includes("mobile_at=") && hash.includes("mobile_rt=")) {
+      const hashParams = new URLSearchParams(hash.replace(/^#/, ""));
+      const at = hashParams.get("mobile_at");
+      const rt = hashParams.get("mobile_rt");
+      if (at && rt) {
+        window.history.replaceState(
+          null,
+          "",
+          `${window.location.pathname}${window.location.search}`
+        );
+        void supabase.auth.setSession({
+          access_token: at,
+          refresh_token: rt,
+        });
+      }
+    }
+
     void supabase.auth.getUser().then(({ data }) => {
       if (!mounted) return;
       const email = data.user?.email ?? null;
@@ -429,14 +448,31 @@ export function WorkspaceClient() {
   }, [pushToCloud, userEmail]);
 
   const handleDirectGoogleSignIn = async () => {
-    if (!isSupabaseConfigured()) return;
-    const supabase = createSupabaseBrowserClient();
-    await supabase.auth.signInWithOAuth({
-      provider: "google",
-      options: {
-        redirectTo: `${window.location.origin}/auth/callback`,
-      },
-    });
+    if (!isSupabaseConfigured()) {
+      setSignInOpen(true);
+      return;
+    }
+    try {
+      const supabase = createSupabaseBrowserClient();
+      const isAndroid =
+        typeof navigator !== "undefined" &&
+        navigator.userAgent.includes("MangoLeadsAndroid");
+      const callbackUrl = isAndroid
+        ? `${window.location.origin}/auth/callback?mobile=1`
+        : `${window.location.origin}/auth/callback`;
+
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: {
+          redirectTo: callbackUrl,
+        },
+      });
+      if (error) {
+        setSignInOpen(true);
+      }
+    } catch {
+      setSignInOpen(true);
+    }
   };
 
   const handleSignOut = async () => {

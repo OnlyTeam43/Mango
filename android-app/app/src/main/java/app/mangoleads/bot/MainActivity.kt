@@ -49,6 +49,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var botContainer: ScrollView
     private lateinit var webView: WebView
     private lateinit var settingsContainer: ScrollView
+    private lateinit var bottomNav: BottomNavigationView
 
     private lateinit var overlayStatusText: TextView
     private lateinit var notifStatusText: TextView
@@ -131,7 +132,7 @@ class MainActivity : AppCompatActivity() {
             )
         )
 
-        val nav = BottomNavigationView(this).apply {
+        bottomNav = BottomNavigationView(this).apply {
             setBackgroundColor(Color.WHITE)
             labelVisibilityMode = BottomNavigationView.LABEL_VISIBILITY_LABELED
             itemIconTintList = navColors
@@ -153,8 +154,9 @@ class MainActivity : AppCompatActivity() {
         }
 
         root.addView(contentHost)
-        root.addView(nav)
+        root.addView(bottomNav)
         setContentView(root)
+        handleAuthDeepLink(intent)
 
         onBackPressedDispatcher.addCallback(
             this,
@@ -187,6 +189,26 @@ class MainActivity : AppCompatActivity() {
 
         MangoApiClient.pullCloudContacts(this) { _, status ->
             syncStatusText.post { syncStatusText.text = status }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleAuthDeepLink(intent)
+    }
+
+    private fun handleAuthDeepLink(intent: Intent?) {
+        val uri = intent?.data ?: return
+        if (uri.scheme == "mangoleads" && uri.host == "auth") {
+            val at = uri.getQueryParameter("access_token") ?: return
+            val rt = uri.getQueryParameter("refresh_token") ?: return
+            val base = MangoBotState.getServerUrl(this).trimEnd('/')
+            bottomNav.selectedItemId = 4
+            webView.loadUrl(
+                "$base/workspace?section=crm#mobile_at=${Uri.encode(at)}&mobile_rt=${Uri.encode(rt)}"
+            )
+            Toast.makeText(this, "Signed in to MangoLeads!", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -469,10 +491,15 @@ class MainActivity : AppCompatActivity() {
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun buildWebViewTab(): WebView = WebView(this).apply {
+        isFocusable = true
+        isFocusableInTouchMode = true
         setInitialScale(0)
         settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
+            databaseEnabled = true
+            javaScriptCanOpenWindowsAutomatically = true
+            setSupportMultipleWindows(false)
             useWideViewPort = true
             loadWithOverviewMode = true
             textZoom = 100
@@ -497,12 +524,19 @@ class MainActivity : AppCompatActivity() {
             ): Boolean {
                 val uri = request?.url ?: return false
                 val scheme = uri.scheme?.lowercase() ?: return false
+                val urlStr = uri.toString()
                 if (scheme == "http" || scheme == "https") {
-                    if (uri.host?.contains("accounts.google.com") == true) {
-                        startActivity(Intent(Intent.ACTION_VIEW, uri))
+                    if (uri.host?.contains("accounts.google.com") == true ||
+                        urlStr.contains("/auth/v1/authorize")
+                    ) {
+                        runCatching { startActivity(Intent(Intent.ACTION_VIEW, uri)) }
                         return true
                     }
                     return false
+                }
+                if (scheme == "mangoleads") {
+                    handleAuthDeepLink(Intent(Intent.ACTION_VIEW, uri))
+                    return true
                 }
                 runCatching { startActivity(Intent(Intent.ACTION_VIEW, uri)) }
                 return true
