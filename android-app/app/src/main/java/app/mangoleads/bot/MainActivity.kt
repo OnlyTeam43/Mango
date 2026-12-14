@@ -26,6 +26,7 @@ import android.webkit.WebViewClient
 import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Switch
@@ -46,6 +47,7 @@ import java.io.FileOutputStream
 class MainActivity : AppCompatActivity() {
 
     private lateinit var appTopBar: LinearLayout
+    private lateinit var topDivider: View
     private lateinit var headerTitleText: TextView
     private lateinit var headerSyncBtn: TextView
 
@@ -126,12 +128,11 @@ class MainActivity : AppCompatActivity() {
             setBackgroundColor(Color.WHITE)
             setPadding(dp(12), dp(10), dp(14), dp(10))
         }
-        val hamburgerBtn = TextView(this).apply {
-            text = "☰"
-            textSize = 20f
-            setTypeface(Typeface.DEFAULT_BOLD)
-            setTextColor(Color.parseColor("#1D1D1F"))
-            setPadding(dp(6), dp(4), dp(12), dp(4))
+        val hamburgerBtn = ImageView(this).apply {
+            setImageResource(R.drawable.ic_nav_hamburger)
+            setPadding(dp(6), dp(6), dp(12), dp(6))
+            layoutParams = LinearLayout.LayoutParams(dp(40), dp(34))
+            scaleType = ImageView.ScaleType.CENTER_INSIDE
             setOnClickListener { showHamburgerMenu() }
         }
         headerTitleText = TextView(this).apply {
@@ -162,7 +163,7 @@ class MainActivity : AppCompatActivity() {
         appTopBar.addView(headerTitleText)
         appTopBar.addView(headerSyncBtn)
 
-        val topDivider = View(this).apply {
+        topDivider = View(this).apply {
             setBackgroundColor(Color.parseColor("#EFEFF4"))
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1))
         }
@@ -178,7 +179,15 @@ class MainActivity : AppCompatActivity() {
 
         contactsFrame = buildContactsTab()
         notesFrame = buildNotesTab()
-        notesEditorFrame = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        notesEditorFrame = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        ViewCompat.setOnApplyWindowInsetsListener(notesEditorFrame) { v, insets ->
+            val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+            val nav = insets.getInsets(WindowInsetsCompat.Type.navigationBars())
+            v.setPadding(0, 0, 0, maxOf(ime.bottom, nav.bottom))
+            insets
+        }
         scrapperFrame = buildScrapperTab()
         botContainer = buildBotTab()
         webView = buildWebViewTab()
@@ -372,6 +381,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun showBottomTab(tabId: Int) {
         appTopBar.visibility = View.VISIBLE
+        topDivider.visibility = View.VISIBLE
         dividerView.visibility = View.VISIBLE
         bottomNav.visibility = View.VISIBLE
         notesEditorFrame.visibility = View.GONE
@@ -395,7 +405,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showWebViewTab() {
-        appTopBar.visibility = View.VISIBLE
+        // Hide native top bar so Web CRM shows ONLY the single official website hamburger
+        appTopBar.visibility = View.GONE
+        topDivider.visibility = View.GONE
         dividerView.visibility = View.VISIBLE
         bottomNav.visibility = View.VISIBLE
         contactsFrame.visibility = View.GONE
@@ -405,15 +417,13 @@ class MainActivity : AppCompatActivity() {
         botContainer.visibility = View.GONE
         settingsContainer.visibility = View.GONE
         webView.visibility = View.VISIBLE
-        headerTitleText.text = "Web CRM"
-        headerSyncBtn.visibility = View.GONE
     }
 
     private fun showHamburgerMenu() {
         val items = arrayOf(
             "Web CRM (Full Workspace)",
             "Contacts",
-            "Notes (Samsung Style)",
+            "Notes",
             "Scrapper (WhatsApp Groups)",
             "Bot Copilot",
             "Settings & Google Sign-In"
@@ -435,6 +445,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun openFullPageNote(existing: MobileNote?) {
         appTopBar.visibility = View.GONE
+        topDivider.visibility = View.GONE
         dividerView.visibility = View.GONE
         bottomNav.visibility = View.GONE
         contactsFrame.visibility = View.GONE
@@ -444,6 +455,7 @@ class MainActivity : AppCompatActivity() {
         webView.visibility = View.GONE
         settingsContainer.visibility = View.GONE
         notesEditorFrame.visibility = View.VISIBLE
+        ViewCompat.requestApplyInsets(notesEditorFrame)
 
         NotesUiHelper.buildFullPageNoteEditor(
             ctx = this,
@@ -578,7 +590,7 @@ class MainActivity : AppCompatActivity() {
         val outerCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
 
         val subHint = TextView(this).apply {
-            text = "Tap any note to open full-page Samsung Notes editor"
+            text = "Tap any note to edit or write with tools"
             textSize = 11f
             setTextColor(Color.parseColor("#86868B"))
             setPadding(dp(16), dp(8), dp(16), dp(4))

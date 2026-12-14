@@ -364,7 +364,7 @@ object NotesUiHelper {
                 }
             }
             val rem = total - doneCount
-            counterBadge.text = if (total > 0) "$doneCount completed · $rem remaining" else "Samsung Notes Mode"
+            counterBadge.text = if (total > 0) "$doneCount completed · $rem remaining" else "Rich Notes"
             checklistContainer.visibility = if (total > 0) View.VISIBLE else View.GONE
         }
 
