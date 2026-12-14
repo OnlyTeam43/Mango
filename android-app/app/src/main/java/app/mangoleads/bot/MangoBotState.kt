@@ -20,6 +20,13 @@ data class MobileContact(
     val socialTag: String
 )
 
+data class MobileNote(
+    val id: String,
+    val title: String,
+    val body: String,
+    val updatedAt: String
+)
+
 data class BotLiveSnapshot(
     val unreadCount: Int = 0,
     val contactName: String = "Open any chat in WhatsApp / IG",
@@ -38,6 +45,7 @@ object MangoBotState {
     private const val KEY_TOKEN = "pairing_token"
     private const val KEY_GEMINI_KEY = "gemini_api_key"
     private const val KEY_CONTACTS_JSON = "mobile_contacts_json"
+    private const val KEY_NOTES_JSON = "mobile_notes_json"
 
     const val DEFAULT_SERVER_URL = "https://mangoleads.vercel.app"
 
@@ -47,6 +55,7 @@ object MangoBotState {
 
     private val listeners = CopyOnWriteArrayList<(BotLiveSnapshot) -> Unit>()
     private val contactListeners = CopyOnWriteArrayList<(List<MobileContact>) -> Unit>()
+    private val noteListeners = CopyOnWriteArrayList<(List<MobileNote>) -> Unit>()
 
     fun addListener(listener: (BotLiveSnapshot) -> Unit) {
         listeners.add(listener)
@@ -60,6 +69,72 @@ object MangoBotState {
     fun addContactListener(context: Context, listener: (List<MobileContact>) -> Unit) {
         contactListeners.add(listener)
         listener(getContacts(context))
+    }
+
+    fun addNoteListener(context: Context, listener: (List<MobileNote>) -> Unit) {
+        noteListeners.add(listener)
+        listener(getNotes(context))
+    }
+
+    private fun starterNotes(): List<MobileNote> = listOf(
+        MobileNote(
+            id = "n_1",
+            title = "Sales Pitch & Follow-Up Script",
+            body = "Ask budget, preferred channel (WhatsApp/IG), and timeline before booking a 10-min walkthrough.",
+            updatedAt = "Today"
+        )
+    )
+
+    fun getNotes(context: Context): List<MobileNote> {
+        val raw = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_NOTES_JSON, null)
+        if (raw.isNullOrBlank()) return starterNotes()
+        return runCatching {
+            val arr = JSONArray(raw)
+            val list = mutableListOf<MobileNote>()
+            for (i in 0 until arr.length()) {
+                val obj = arr.getJSONObject(i)
+                list.add(
+                    MobileNote(
+                        id = obj.optString("id"),
+                        title = obj.optString("title"),
+                        body = obj.optString("body"),
+                        updatedAt = obj.optString("updatedAt", "Today")
+                    )
+                )
+            }
+            list
+        }.getOrElse { starterNotes() }
+    }
+
+    fun saveNotes(context: Context, list: List<MobileNote>) {
+        val arr = JSONArray()
+        list.forEach { n ->
+            arr.put(
+                JSONObject().apply {
+                    put("id", n.id)
+                    put("title", n.title)
+                    put("body", n.body)
+                    put("updatedAt", n.updatedAt)
+                }
+            )
+        }
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_NOTES_JSON, arr.toString())
+            .apply()
+        for (l in noteListeners) l(list)
+    }
+
+    fun upsertNote(context: Context, note: MobileNote) {
+        val existing = getNotes(context).toMutableList()
+        val idx = existing.indexOfFirst { it.id == note.id }
+        if (idx >= 0) existing[idx] = note else existing.add(0, note)
+        saveNotes(context, existing)
+    }
+
+    fun deleteNote(context: Context, id: String) {
+        saveNotes(context, getNotes(context).filterNot { it.id == id })
     }
 
     fun updateSnapshot(transform: (BotLiveSnapshot) -> BotLiveSnapshot) {

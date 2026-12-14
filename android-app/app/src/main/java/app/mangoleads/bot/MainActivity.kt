@@ -43,6 +43,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var contactsListLayout: LinearLayout
     private lateinit var syncStatusText: TextView
 
+    private lateinit var notesFrame: FrameLayout
+    private lateinit var notesListLayout: LinearLayout
+
     private lateinit var botContainer: ScrollView
     private lateinit var webView: WebView
     private lateinit var settingsContainer: ScrollView
@@ -88,13 +91,16 @@ class MainActivity : AppCompatActivity() {
         // Tab 1 (Default on App Open): Native Contacts Hub with Direct WhatsApp/Instagram & + Add Contact
         contactsFrame = buildContactsTab()
 
-        // Tab 2: Bot Control & Permissions
+        // Tab 2: Quick Notes
+        notesFrame = buildNotesTab()
+
+        // Tab 3: Bot Control & Permissions
         botContainer = buildBotTab()
 
-        // Tab 3: Live Web CRM
+        // Tab 4: Live Web CRM
         webView = buildWebViewTab()
 
-        // Tab 4: Pairing & Gemini Settings
+        // Tab 5: Pairing & Gemini Settings
         settingsContainer = buildSettingsTab()
 
         val matchParent = LinearLayout.LayoutParams(
@@ -102,12 +108,14 @@ class MainActivity : AppCompatActivity() {
             LinearLayout.LayoutParams.MATCH_PARENT
         )
         contentHost.addView(contactsFrame, matchParent)
+        contentHost.addView(notesFrame, matchParent)
         contentHost.addView(botContainer, matchParent)
         contentHost.addView(webView, matchParent)
         contentHost.addView(settingsContainer, matchParent)
 
         // Default landing: Contacts visible first!
         contactsFrame.visibility = View.VISIBLE
+        notesFrame.visibility = View.GONE
         botContainer.visibility = View.GONE
         webView.visibility = View.GONE
         settingsContainer.visibility = View.GONE
@@ -125,18 +133,21 @@ class MainActivity : AppCompatActivity() {
 
         val nav = BottomNavigationView(this).apply {
             setBackgroundColor(Color.WHITE)
+            labelVisibilityMode = BottomNavigationView.LABEL_VISIBILITY_LABELED
             itemIconTintList = navColors
             itemTextColor = navColors
             menu.add(0, 1, 0, "Contacts").setIcon(R.drawable.ic_nav_crm)
-            menu.add(0, 2, 1, "Bot").setIcon(R.drawable.ic_nav_bot)
-            menu.add(0, 3, 2, "Web CRM").setIcon(R.drawable.ic_mango_mark)
-            menu.add(0, 4, 3, "Settings").setIcon(R.drawable.ic_nav_settings)
+            menu.add(0, 2, 1, "Notes").setIcon(R.drawable.ic_nav_notes)
+            menu.add(0, 3, 2, "Bot").setIcon(R.drawable.ic_nav_bot)
+            menu.add(0, 4, 3, "Web CRM").setIcon(R.drawable.ic_mango_mark)
+            menu.add(0, 5, 4, "Settings").setIcon(R.drawable.ic_nav_settings)
 
             setOnItemSelectedListener { item ->
                 contactsFrame.visibility = if (item.itemId == 1) View.VISIBLE else View.GONE
-                botContainer.visibility = if (item.itemId == 2) View.VISIBLE else View.GONE
-                webView.visibility = if (item.itemId == 3) View.VISIBLE else View.GONE
-                settingsContainer.visibility = if (item.itemId == 4) View.VISIBLE else View.GONE
+                notesFrame.visibility = if (item.itemId == 2) View.VISIBLE else View.GONE
+                botContainer.visibility = if (item.itemId == 3) View.VISIBLE else View.GONE
+                webView.visibility = if (item.itemId == 4) View.VISIBLE else View.GONE
+                settingsContainer.visibility = if (item.itemId == 5) View.VISIBLE else View.GONE
                 true
             }
         }
@@ -161,6 +172,10 @@ class MainActivity : AppCompatActivity() {
 
         MangoBotState.addContactListener(this) { list ->
             contactsListLayout.post { renderContactsList(list) }
+        }
+
+        MangoBotState.addNoteListener(this) { list ->
+            notesListLayout.post { renderNotesList(list) }
         }
 
         MangoBotState.addListener { snap ->
@@ -495,6 +510,163 @@ class MainActivity : AppCompatActivity() {
         }
 
         loadUrl("${MangoBotState.getServerUrl(this@MainActivity)}/workspace?section=crm")
+    }
+
+    private fun buildNotesTab(): FrameLayout {
+        val frame = FrameLayout(this)
+        val outerCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+
+        val topBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(Color.WHITE)
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+        }
+        val titleTxt = TextView(this).apply {
+            text = "Notes"
+            textSize = 20f
+            setTextColor(Color.parseColor("#1D1D1F"))
+        }
+        topBar.addView(titleTxt)
+
+        val scroll = ScrollView(this)
+        notesListLayout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(12), dp(14), dp(84))
+        }
+        scroll.addView(notesListLayout)
+
+        outerCol.addView(topBar)
+        outerCol.addView(
+            scroll,
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
+        )
+
+        val addFab = FloatingActionButton(this).apply {
+            setImageResource(android.R.drawable.ic_input_add)
+            backgroundTintList = ColorStateList.valueOf(Color.parseColor("#FF9F0A"))
+            imageTintList = ColorStateList.valueOf(Color.WHITE)
+            setOnClickListener { showNoteDialog(null) }
+        }
+        val fabLp = FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.WRAP_CONTENT,
+            FrameLayout.LayoutParams.WRAP_CONTENT,
+            Gravity.BOTTOM or Gravity.END
+        ).apply {
+            marginEnd = dp(18)
+            bottomMargin = dp(18)
+        }
+
+        frame.addView(
+            outerCol,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        )
+        frame.addView(addFab, fabLp)
+        return frame
+    }
+
+    private fun renderNotesList(notes: List<MobileNote>) {
+        notesListLayout.removeAllViews()
+        if (notes.isEmpty()) {
+            val emptyTxt = TextView(this).apply {
+                text = "No notes yet. Tap + to create a quick note."
+                textSize = 13f
+                setTextColor(Color.parseColor("#86868B"))
+                setPadding(dp(12), dp(32), dp(12), dp(12))
+            }
+            notesListLayout.addView(emptyTxt)
+            return
+        }
+
+        notes.forEach { note ->
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = roundedCard()
+                setPadding(dp(14), dp(14), dp(14), dp(14))
+                setOnClickListener { showNoteDialog(note) }
+            }
+            val cardLp = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(10) }
+
+            val titleTxt = TextView(this).apply {
+                text = note.title
+                textSize = 15f
+                setTextColor(Color.parseColor("#1D1D1F"))
+            }
+            val bodyTxt = TextView(this).apply {
+                text = note.body
+                textSize = 13f
+                setTextColor(Color.parseColor("#86868B"))
+                setPadding(0, dp(4), 0, dp(8))
+            }
+            val footer = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            val dateTxt = TextView(this).apply {
+                text = note.updatedAt
+                textSize = 11f
+                setTextColor(Color.parseColor("#86868B"))
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            }
+            val delBtn = Button(this).apply {
+                text = "Delete"
+                textSize = 11f
+                setOnClickListener { MangoBotState.deleteNote(this@MainActivity, note.id) }
+            }
+
+            footer.addView(dateTxt)
+            footer.addView(delBtn)
+            card.addView(titleTxt)
+            card.addView(bodyTxt)
+            card.addView(footer)
+            notesListLayout.addView(card, cardLp)
+        }
+    }
+
+    private fun showNoteDialog(existing: MobileNote?) {
+        val form = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(14), dp(20), dp(8))
+        }
+        val titleInput = EditText(this).apply {
+            hint = "Note Title *"
+            setText(existing?.title ?: "")
+        }
+        val bodyInput = EditText(this).apply {
+            hint = "Write note, pitch, or reminder..."
+            minLines = 3
+            setText(existing?.body ?: "")
+        }
+        form.addView(titleInput)
+        form.addView(bodyInput)
+
+        AlertDialog.Builder(this)
+            .setTitle(if (existing == null) "Add Note" else "Edit Note")
+            .setView(form)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Save") { _, _ ->
+                val title = titleInput.text.toString().trim()
+                if (title.isEmpty()) {
+                    Toast.makeText(this, "Title is required", Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+                MangoBotState.upsertNote(
+                    this,
+                    MobileNote(
+                        id = existing?.id ?: "n_${System.currentTimeMillis()}",
+                        title = title,
+                        body = bodyInput.text.toString().trim(),
+                        updatedAt = "Updated now"
+                    )
+                )
+            }
+            .show()
     }
 
     private fun buildBotTab(): ScrollView {
