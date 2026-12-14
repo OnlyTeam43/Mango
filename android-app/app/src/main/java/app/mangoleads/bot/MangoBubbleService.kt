@@ -358,10 +358,64 @@ class MangoBubbleService : Service() {
         actionsRow.addView(writeInAppBtn, btnLp)
         actionsRow.addView(sendNowBtn, sendLp)
 
+        val scrapeRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(6), 0, 0)
+        }
+        val scrapeGroupBtn = Button(this).apply {
+            text = "Scrape WA Group"
+            textSize = 11f
+            setBackgroundColor(Color.parseColor("#25D366"))
+            setTextColor(Color.WHITE)
+            setOnClickListener {
+                val res = MangoAccessibilityService.instance?.triggerManualGroupScrape()
+                if (res != null) {
+                    val (grp, added, total) = res
+                    title.text = "⋮⋮ $grp"
+                    meta.text = "Scraped +$added new ($total total)"
+                    Toast.makeText(
+                        this@MangoBubbleService,
+                        "Saved +$added from $grp ($total total)",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                } else {
+                    Toast.makeText(
+                        this@MangoBubbleService,
+                        "Open WhatsApp Group Info with numbers visible first",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+        }
+        val autoScrapeBtn = Button(this).apply {
+            var active = MangoBotState.isGroupScrapeEnabled(this@MangoBubbleService)
+            text = if (active) "Auto Scrape: ON" else "Auto Scrape: OFF"
+            textSize = 10f
+            setBackgroundColor(Color.parseColor(if (active) "#1D1D1F" else "#E5E5EA"))
+            setTextColor(Color.parseColor(if (active) "#FFFFFF" else "#1D1D1F"))
+            setOnClickListener {
+                active = !active
+                MangoBotState.setGroupScrapeEnabled(this@MangoBubbleService, active)
+                text = if (active) "Auto Scrape: ON" else "Auto Scrape: OFF"
+                setBackgroundColor(Color.parseColor(if (active) "#1D1D1F" else "#E5E5EA"))
+                setTextColor(Color.parseColor(if (active) "#FFFFFF" else "#1D1D1F"))
+                Toast.makeText(
+                    this@MangoBubbleService,
+                    if (active) "Auto Scrape ON — scroll WhatsApp Group Info" else "Auto Scrape paused",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+        val scrapeLp = LinearLayout.LayoutParams(0, dp(34), 1.3f).apply { marginEnd = dp(4) }
+        val autoLp = LinearLayout.LayoutParams(0, dp(34), 1f)
+        scrapeRow.addView(scrapeGroupBtn, scrapeLp)
+        scrapeRow.addView(autoScrapeBtn, autoLp)
+
         card.addView(topRow)
         card.addView(meta)
         card.addView(edit)
         card.addView(actionsRow)
+        card.addView(scrapeRow)
 
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY

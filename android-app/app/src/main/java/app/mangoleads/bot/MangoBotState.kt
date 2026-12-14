@@ -29,6 +29,18 @@ data class MobileNote(
     val updatedAt: String
 )
 
+data class ScrapedMember(
+    val phone: String,
+    val displayName: String = ""
+)
+
+data class ScrapedGroup(
+    val id: String,
+    val groupName: String,
+    val updatedAt: String,
+    val members: List<ScrapedMember>
+)
+
 data class BotLiveSnapshot(
     val unreadCount: Int = 0,
     val contactName: String = "Open any chat in WhatsApp / IG",
@@ -48,6 +60,8 @@ object MangoBotState {
     private const val KEY_GEMINI_KEY = "gemini_api_key"
     private const val KEY_CONTACTS_JSON = "mobile_contacts_json"
     private const val KEY_NOTES_JSON = "mobile_notes_json"
+    private const val KEY_SCRAPED_GROUPS_JSON = "scraped_groups_json"
+    private const val KEY_GROUP_SCRAPE_ENABLED = "group_scrape_enabled"
 
     const val DEFAULT_SERVER_URL = "https://mangoleads.vercel.app"
 
@@ -58,6 +72,7 @@ object MangoBotState {
     private val listeners = CopyOnWriteArrayList<(BotLiveSnapshot) -> Unit>()
     private val contactListeners = CopyOnWriteArrayList<(List<MobileContact>) -> Unit>()
     private val noteListeners = CopyOnWriteArrayList<(List<MobileNote>) -> Unit>()
+    private val scrapperListeners = CopyOnWriteArrayList<(List<ScrapedGroup>) -> Unit>()
 
     fun addListener(listener: (BotLiveSnapshot) -> Unit) {
         listeners.add(listener)
@@ -76,6 +91,150 @@ object MangoBotState {
     fun addNoteListener(context: Context, listener: (List<MobileNote>) -> Unit) {
         noteListeners.add(listener)
         listener(getNotes(context))
+    }
+
+    fun addScrapperListener(context: Context, listener: (List<ScrapedGroup>) -> Unit) {
+        scrapperListeners.add(listener)
+        listener(getScrapedGroups(context))
+    }
+
+    fun getScrapedGroups(context: Context): List<ScrapedGroup> {
+        val raw = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_SCRAPED_GROUPS_JSON, null)
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            val list = mutableListOf<ScrapedGroup>()
+            for (i in 0 until arr.length()) {
+                val obj = arr.getJSONObject(i)
+                val memArr = obj.optJSONArray("members") ?: JSONArray()
+                val members = mutableListOf<ScrapedMember>()
+                for (j in 0 until memArr.length()) {
+                    val mObj = memArr.getJSONObject(j)
+                    members.add(
+                        ScrapedMember(
+                            phone = mObj.optString("phone"),
+                            displayName = mObj.optString("displayName", "")
+                        )
+                    )
+                }
+                list.add(
+                    ScrapedGroup(
+                        id = obj.optString("id"),
+                        groupName = obj.optString("groupName"),
+                        updatedAt = obj.optString("updatedAt", "Today"),
+                        members = members
+                    )
+                )
+            }
+            list
+        }.getOrElse { emptyList() }
+    }
+
+    fun saveScrapedGroups(context: Context, list: List<ScrapedGroup>) {
+        val arr = JSONArray()
+        list.forEach { g ->
+            val memArr = JSONArray()
+            g.members.forEach { m ->
+                memArr.put(
+                    JSONObject().apply {
+                        put("phone", m.phone)
+                        put("displayName", m.displayName)
+                    }
+                )
+            }
+            arr.put(
+                JSONObject().apply {
+                    put("id", g.id)
+                    put("groupName", g.groupName)
+                    put("updatedAt", g.updatedAt)
+                    put("members", memArr)
+                }
+            )
+        }
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_SCRAPED_GROUPS_JSON, arr.toString())
+            .apply()
+        for (l in scrapperListeners) l(list)
+    }
+
+    fun mergeScrapedGroup(
+        context: Context,
+        groupName: String,
+        incoming: List<ScrapedMember>
+    ): Pair<ScrapedGroup, Int> {
+        val cleanName = groupName.trim().ifBlank { "WhatsApp Group" }
+        val existing = getScrapedGroups(context).toMutableList()
+        val idx = existing.indexOfFirst { it.groupName.equals(cleanName, ignoreCase = true) }
+        val byDigits = linkedMapOf<String, ScrapedMember>()
+        if (idx >= 0) {
+            existing[idx].members.forEach { m ->
+                val d = m.phone.replace(Regex("[^\\d]"), "")
+                if (d.length >= 8) byDigits[d] = m
+            }
+        }
+        var added = 0
+        for (m in incoming) {
+            val d = m.phone.replace(Regex("[^\\d]"), "")
+            if (d.length !in 8..15) continue
+            val normalizedPhone = if (m.phone.trim().startsWith("+")) "+$d" else m.phone.trim()
+            val prev = byDigits[d]
+            if (prev == null) {
+                added += 1
+                byDigits[d] = ScrapedMember(normalizedPhone, m.displayName.trim())
+            } else if (prev.displayName.isBlank() && m.displayName.isNotBlank()) {
+                byDigits[d] = prev.copy(displayName = m.displayName.trim())
+            }
+        }
+        val group = ScrapedGroup(
+            id = if (idx >= 0) existing[idx].id else "grp_${System.currentTimeMillis()}",
+            groupName = cleanName,
+            updatedAt = java.text.SimpleDateFormat("dd MMM HH:mm", java.util.Locale.getDefault())
+                .format(java.util.Date()),
+            members = byDigits.values.toList()
+        )
+        if (idx >= 0) existing.removeAt(idx)
+        existing.add(0, group)
+        saveScrapedGroups(context, existing)
+        return group to added
+    }
+
+    fun deleteScrapedGroup(context: Context, groupId: String) {
+        saveScrapedGroups(context, getScrapedGroups(context).filterNot { it.id == groupId })
+    }
+
+    fun extractPhonesFromText(raw: String): List<ScrapedMember> {
+        val regex = Regex("\\+?\\d[\\d\\s().-]{6,18}\\d")
+        val seen = linkedSetOf<String>()
+        val out = mutableListOf<ScrapedMember>()
+        for (rawLine in raw.lines()) {
+            val line = rawLine.trim()
+            if (line.isBlank()) continue
+            val matches = regex.findAll(line).toList()
+            for (match in matches) {
+                val matched = match.value.trim()
+                val digits = matched.replace(Regex("[^\\d]"), "")
+                if (digits.length !in 8..15) continue
+                if (matched.matches(Regex("^\\d{4}[-/]\\d{2}[-/]\\d{2}$"))) continue
+                if (!seen.add(digits)) continue
+                val formatted = if (matched.startsWith("+")) "+$digits"
+                else if (digits.length == 10) "+91$digits" else "+$digits"
+                val rem = line.replace(match.value, " ").replace(Regex("[~|,:;\\-•]+"), " ").trim()
+                val name = if (rem.length in 2..48 && !rem.matches(Regex("^\\d+$"))) rem else ""
+                out.add(ScrapedMember(formatted, name))
+            }
+        }
+        return out
+    }
+
+    fun isGroupScrapeEnabled(context: Context): Boolean =
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+            .getBoolean(KEY_GROUP_SCRAPE_ENABLED, false)
+
+    fun setGroupScrapeEnabled(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+            .edit().putBoolean(KEY_GROUP_SCRAPE_ENABLED, enabled).apply()
     }
 
     fun getNotes(context: Context): List<MobileNote> {

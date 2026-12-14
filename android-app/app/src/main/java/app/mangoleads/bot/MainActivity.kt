@@ -57,6 +57,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var notesListLayout: LinearLayout
     private lateinit var notesEditorFrame: LinearLayout
 
+    private lateinit var scrapperFrame: FrameLayout
+    private lateinit var scrapperListLayout: LinearLayout
+
     private lateinit var botContainer: ScrollView
     private lateinit var webView: WebView
     private lateinit var settingsContainer: ScrollView
@@ -176,6 +179,7 @@ class MainActivity : AppCompatActivity() {
         contactsFrame = buildContactsTab()
         notesFrame = buildNotesTab()
         notesEditorFrame = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        scrapperFrame = buildScrapperTab()
         botContainer = buildBotTab()
         webView = buildWebViewTab()
         settingsContainer = buildSettingsTab()
@@ -187,6 +191,7 @@ class MainActivity : AppCompatActivity() {
         contentHost.addView(contactsFrame, matchParent)
         contentHost.addView(notesFrame, matchParent)
         contentHost.addView(notesEditorFrame, matchParent)
+        contentHost.addView(scrapperFrame, matchParent)
         contentHost.addView(botContainer, matchParent)
         contentHost.addView(webView, matchParent)
         contentHost.addView(settingsContainer, matchParent)
@@ -194,6 +199,7 @@ class MainActivity : AppCompatActivity() {
         contactsFrame.visibility = View.VISIBLE
         notesFrame.visibility = View.GONE
         notesEditorFrame.visibility = View.GONE
+        scrapperFrame.visibility = View.GONE
         botContainer.visibility = View.GONE
         webView.visibility = View.GONE
         settingsContainer.visibility = View.GONE
@@ -227,8 +233,9 @@ class MainActivity : AppCompatActivity() {
             itemTextColor = navColors
             menu.add(0, 1, 0, "Contacts").setIcon(R.drawable.ic_nav_crm)
             menu.add(0, 2, 1, "Notes").setIcon(R.drawable.ic_nav_notes)
-            menu.add(0, 3, 2, "Bot").setIcon(R.drawable.ic_nav_bot)
-            menu.add(0, 4, 3, "Settings").setIcon(R.drawable.ic_nav_settings)
+            menu.add(0, 3, 2, "Scrapper").setIcon(R.drawable.ic_nav_scrapper)
+            menu.add(0, 4, 3, "Bot").setIcon(R.drawable.ic_nav_bot)
+            menu.add(0, 5, 4, "Settings").setIcon(R.drawable.ic_nav_settings)
 
             setOnItemSelectedListener { item ->
                 showBottomTab(item.itemId)
@@ -311,6 +318,46 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        MangoBotState.addScrapperListener(this) { groups ->
+            scrapperListLayout.post {
+                ScrapperUiHelper.renderGroups(
+                    ctx = this,
+                    container = scrapperListLayout,
+                    groups = groups,
+                    onAddMembersToContacts = { grp ->
+                        var added = 0
+                        grp.members.forEach { m ->
+                            val c = MobileContact(
+                                id = "c_grp_${m.phone.replace(Regex("[^\\d]"), "")}",
+                                name = m.displayName.ifBlank { "${grp.groupName} (${m.phone})" },
+                                phone = m.phone,
+                                socialDetail = "",
+                                about = "Scraped from WhatsApp group: ${grp.groupName}",
+                                approxDealPrice = "",
+                                socialTag = "WhatsApp"
+                            )
+                            MangoBotState.upsertContact(this, c)
+                            MangoApiClient.syncManualContactToCloud(this, c)
+                            added += 1
+                        }
+                        Toast.makeText(
+                            this,
+                            "Added $added numbers from ${grp.groupName} to Contacts!",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    },
+                    onSyncGroup = { grp ->
+                        MangoApiClient.pushScrapedGroupToCloud(this, grp) { _, msg ->
+                            runOnUiThread {
+                                Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    },
+                    onDeleteGroup = { id -> MangoBotState.deleteScrapedGroup(this, id) }
+                )
+            }
+        }
+
         MangoBotState.addListener { snap ->
             livePreviewText.post {
                 livePreviewText.text =
@@ -332,14 +379,16 @@ class MainActivity : AppCompatActivity() {
 
         contactsFrame.visibility = if (tabId == 1) View.VISIBLE else View.GONE
         notesFrame.visibility = if (tabId == 2) View.VISIBLE else View.GONE
-        botContainer.visibility = if (tabId == 3) View.VISIBLE else View.GONE
-        settingsContainer.visibility = if (tabId == 4) View.VISIBLE else View.GONE
+        scrapperFrame.visibility = if (tabId == 3) View.VISIBLE else View.GONE
+        botContainer.visibility = if (tabId == 4) View.VISIBLE else View.GONE
+        settingsContainer.visibility = if (tabId == 5) View.VISIBLE else View.GONE
 
         headerTitleText.text = when (tabId) {
             1 -> "Contacts"
             2 -> "Notes"
-            3 -> "Bot Copilot"
-            4 -> "Settings"
+            3 -> "Scrapper"
+            4 -> "Bot Copilot"
+            5 -> "Settings"
             else -> "MangoLeads"
         }
         headerSyncBtn.visibility = if (tabId == 1) View.VISIBLE else View.GONE
@@ -352,6 +401,7 @@ class MainActivity : AppCompatActivity() {
         contactsFrame.visibility = View.GONE
         notesFrame.visibility = View.GONE
         notesEditorFrame.visibility = View.GONE
+        scrapperFrame.visibility = View.GONE
         botContainer.visibility = View.GONE
         settingsContainer.visibility = View.GONE
         webView.visibility = View.VISIBLE
@@ -364,6 +414,7 @@ class MainActivity : AppCompatActivity() {
             "Web CRM (Full Workspace)",
             "Contacts",
             "Notes (Samsung Style)",
+            "Scrapper (WhatsApp Groups)",
             "Bot Copilot",
             "Settings & Google Sign-In"
         )
@@ -376,6 +427,7 @@ class MainActivity : AppCompatActivity() {
                     2 -> bottomNav.selectedItemId = 2
                     3 -> bottomNav.selectedItemId = 3
                     4 -> bottomNav.selectedItemId = 4
+                    5 -> bottomNav.selectedItemId = 5
                 }
             }
             .show()
@@ -387,6 +439,7 @@ class MainActivity : AppCompatActivity() {
         bottomNav.visibility = View.GONE
         contactsFrame.visibility = View.GONE
         notesFrame.visibility = View.GONE
+        scrapperFrame.visibility = View.GONE
         botContainer.visibility = View.GONE
         webView.visibility = View.GONE
         settingsContainer.visibility = View.GONE
@@ -549,6 +602,119 @@ class MainActivity : AppCompatActivity() {
             backgroundTintList = ColorStateList.valueOf(Color.parseColor("#FF9F0A"))
             imageTintList = ColorStateList.valueOf(Color.WHITE)
             setOnClickListener { openFullPageNote(null) }
+        }
+        val fabLp = FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.WRAP_CONTENT,
+            FrameLayout.LayoutParams.WRAP_CONTENT,
+            Gravity.BOTTOM or Gravity.END
+        ).apply {
+            marginEnd = dp(16)
+            bottomMargin = dp(16)
+        }
+
+        frame.addView(
+            outerCol,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        )
+        frame.addView(addFab, fabLp)
+        return frame
+    }
+
+    private fun buildScrapperTab(): FrameLayout {
+        val frame = FrameLayout(this)
+        val outerCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+
+        val topCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = roundedCard()
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+        }
+        val topCardLp = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply {
+            setMargins(dp(14), dp(10), dp(14), dp(8))
+        }
+
+        val autoScrapeSwitch = Switch(this).apply {
+            text = "Auto Scrape WhatsApp Group Info on Scroll"
+            isChecked = MangoBotState.isGroupScrapeEnabled(this@MainActivity)
+            textSize = 13f
+            setTextColor(Color.parseColor("#1D1D1F"))
+            setOnCheckedChangeListener { _, checked ->
+                MangoBotState.setGroupScrapeEnabled(this@MainActivity, checked)
+                Toast.makeText(
+                    this@MainActivity,
+                    if (checked) "Open WhatsApp -> Group Info & scroll members!" else "Auto Scrape paused",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+
+        val actionBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(8), 0, 0)
+        }
+        val bubbleLaunchBtn = Button(this).apply {
+            text = "Launch Bubble"
+            textSize = 11f
+            setBackgroundColor(Color.parseColor("#25D366"))
+            setTextColor(Color.WHITE)
+            setOnClickListener { startBubbleIfPermitted() }
+        }
+        val pasteExtractBtn = Button(this).apply {
+            text = "+ Paste / Extract"
+            textSize = 11f
+            setOnClickListener {
+                ScrapperUiHelper.showManualTextExtractDialog(this@MainActivity) { gName, members ->
+                    val (grp, added) = MangoBotState.mergeScrapedGroup(this@MainActivity, gName, members)
+                    MangoApiClient.pushScrapedGroupToCloud(this@MainActivity, grp)
+                    Toast.makeText(
+                        this@MainActivity,
+                        "Saved +$added new to ${grp.groupName} (${grp.members.size} total)",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+        }
+        val bLp = LinearLayout.LayoutParams(0, dp(36), 1f).apply { marginEnd = dp(6) }
+        actionBar.addView(bubbleLaunchBtn, bLp)
+        actionBar.addView(pasteExtractBtn, LinearLayout.LayoutParams(0, dp(36), 1f))
+
+        topCard.addView(autoScrapeSwitch)
+        topCard.addView(actionBar)
+
+        val scroll = ScrollView(this)
+        scrapperListLayout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(4), dp(14), dp(80))
+        }
+        scroll.addView(scrapperListLayout)
+
+        outerCol.addView(topCard, topCardLp)
+        outerCol.addView(
+            scroll,
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
+        )
+
+        val addFab = FloatingActionButton(this).apply {
+            setImageResource(android.R.drawable.ic_input_add)
+            backgroundTintList = ColorStateList.valueOf(Color.parseColor("#FF9F0A"))
+            imageTintList = ColorStateList.valueOf(Color.WHITE)
+            setOnClickListener {
+                ScrapperUiHelper.showManualTextExtractDialog(this@MainActivity) { gName, members ->
+                    val (grp, added) = MangoBotState.mergeScrapedGroup(this@MainActivity, gName, members)
+                    MangoApiClient.pushScrapedGroupToCloud(this@MainActivity, grp)
+                    Toast.makeText(
+                        this@MainActivity,
+                        "Saved +$added new to ${grp.groupName}",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
         }
         val fabLp = FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.WRAP_CONTENT,

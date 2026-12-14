@@ -7,6 +7,7 @@ import {
   Cloud,
   Inbox,
   Kanban,
+  ListFilter,
   Plug,
   RefreshCw,
   RotateCcw,
@@ -25,6 +26,7 @@ import { CrmContactsCaptureTab } from "./CrmContactsCaptureTab";
 import { CrmInboxAgentTab } from "./CrmInboxAgentTab";
 import { CrmMarketingReportsTab } from "./CrmMarketingReportsTab";
 import { CrmPipelineTab } from "./CrmPipelineTab";
+import { CrmScrapperTab } from "./CrmScrapperTab";
 
 type CrmPlatformTab =
   | "inbox"
@@ -32,6 +34,7 @@ type CrmPlatformTab =
   | "pipeline"
   | "memory"
   | "automation"
+  | "scrapper"
   | "channels";
 
 export function CrmPlatformView() {
@@ -124,6 +127,7 @@ export function CrmPlatformView() {
               ["inbox", "Inbox", Inbox],
               ["contacts", "Contacts", Users],
               ["pipeline", "Pipeline", Kanban],
+              ["scrapper", "Scrapper", ListFilter],
               ["memory", "Memory", Brain],
               ["automation", pendingApprovals > 0 ? `Automation (${pendingApprovals})` : "Automation", Workflow],
               ["channels", "Channels", Plug],
@@ -211,6 +215,10 @@ export function CrmPlatformView() {
 
       {tab === "pipeline" && (
         <CrmPipelineTab state={state} onChangeState={setState} />
+      )}
+
+      {tab === "scrapper" && (
+        <CrmScrapperTab state={state} onChangeState={setState} />
       )}
 
       {tab === "memory" && (

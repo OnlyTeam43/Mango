@@ -17,6 +17,10 @@ import {
   redactPii,
 } from "../src/lib/crm/agents/tools";
 import { cloneStarterCrmState } from "../src/lib/crm/seedData";
+import {
+  extractPhoneNumbersFromText,
+  mergeGroupScrape,
+} from "../src/lib/crm/scrapperUtils";
 import type { CrmPlatformState } from "../src/types/crmPlatform";
 
 function createTestCrmState(): CrmPlatformState {
@@ -224,4 +228,32 @@ test("Duplicate detection + merge, PII redaction, Main Agent command & NL report
 
   const nl = answerNaturalLanguageReport(state, "show me lost deals by reason");
   assert.ok(nl.headline.toLowerCase().includes("lost deals"));
+});
+
+test("WhatsApp group scrapper extracts unique numbers and merges by group name", () => {
+  const extracted = extractPhoneNumbersFromText(
+    "~Rahul +91 98201 11223\n9811122233\n2026-12-15\n~Rahul Duplicate +919820111223"
+  );
+  assert.equal(extracted.length, 2);
+  assert.equal(extracted[0].phone, "+919820111223");
+  assert.equal(extracted[1].phone, "+919811122233");
+
+  const first = mergeGroupScrape([], {
+    groupName: "Real Estate Leads",
+    source: "whatsapp_group",
+    members: extracted,
+  });
+  assert.equal(first.addedCount, 2);
+  assert.equal(first.group.members.length, 2);
+
+  const second = mergeGroupScrape(first.nextGroups, {
+    groupName: "real estate leads",
+    source: "whatsapp_group",
+    members: [
+      { phone: "+919820111223" },
+      { phone: "+91 99001 44556", displayName: "Amit" },
+    ],
+  });
+  assert.equal(second.addedCount, 1);
+  assert.equal(second.group.members.length, 3);
 });

@@ -155,6 +155,7 @@ export const STARTER_CRM_PLATFORM_STATE: CrmPlatformState = {
   ],
   auditLogs: [],
   agentMessages: [],
+  scrapedGroups: [],
 };
 
 export function cloneStarterCrmState(): CrmPlatformState {

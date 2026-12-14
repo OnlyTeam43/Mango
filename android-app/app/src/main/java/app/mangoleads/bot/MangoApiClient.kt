@@ -64,6 +64,59 @@ object MangoApiClient {
         }
     }
 
+    fun pushScrapedGroupToCloud(
+        context: Context,
+        group: ScrapedGroup,
+        onDone: ((Boolean, String) -> Unit)? = null
+    ) {
+        val serverUrl = MangoBotState.getServerUrl(context).trimEnd('/')
+        val token = MangoBotState.getPairingToken(context)
+        if (token.isBlank()) {
+            onDone?.invoke(false, "Saved locally (add Pairing Key in Settings to sync to Web CRM)")
+            return
+        }
+
+        executor.execute {
+            try {
+                val url = URL("$serverUrl/api/crm/scrapper")
+                val conn = (url.openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 10000
+                    readTimeout = 15000
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json")
+                    setRequestProperty("Authorization", "Bearer $token")
+                }
+
+                val memArr = JSONArray()
+                group.members.forEach { m ->
+                    memArr.put(
+                        JSONObject().apply {
+                            put("phone", m.phone)
+                            if (m.displayName.isNotBlank()) put("displayName", m.displayName)
+                        }
+                    )
+                }
+
+                val body = JSONObject().apply {
+                    put("groupName", group.groupName)
+                    put("source", "whatsapp_group")
+                    put("members", memArr)
+                }
+
+                OutputStreamWriter(conn.outputStream).use { it.write(body.toString()) }
+                val code = conn.responseCode
+                if (code in 200..299) {
+                    onDone?.invoke(true, "Synced '${group.groupName}' (${group.members.size} numbers)")
+                } else {
+                    onDone?.invoke(false, "Sync HTTP $code")
+                }
+            } catch (e: Exception) {
+                onDone?.invoke(false, "Sync failed: ${e.message ?: "network error"}")
+            }
+        }
+    }
+
     fun pullCloudContacts(context: Context, onDone: (Boolean, String) -> Unit) {
         val serverUrl = MangoBotState.getServerUrl(context).trimEnd('/')
         val token = MangoBotState.getPairingToken(context)

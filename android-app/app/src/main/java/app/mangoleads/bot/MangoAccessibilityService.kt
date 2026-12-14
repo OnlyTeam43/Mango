@@ -26,6 +26,8 @@ class MangoAccessibilityService : AccessibilityService() {
 
     private var lastAnalyzedKey: String = ""
     private var lastTriggerMs: Long = 0L
+    private var lastGroupScrapeMs: Long = 0L
+    private var lastGroupNameSeen: String = ""
     private val mainHandler = Handler(Looper.getMainLooper())
 
     override fun onServiceConnected() {
@@ -40,15 +42,32 @@ class MangoAccessibilityService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
-        if (!MangoBotState.isBotEnabled(this)) return
 
         val pkg = event.packageName?.toString() ?: return
         if (pkg !in TARGET_PACKAGES) return
 
         val now = System.currentTimeMillis()
+        val root = findTargetAppWindowRoot()?.first ?: return
+
+        // Auto Group Scrape while scrolling WhatsApp Group Info when enabled in Scrapper tab or Bot panel
+        if (pkg.startsWith("com.whatsapp") && MangoBotState.isGroupScrapeEnabled(this)) {
+            if (now - lastGroupScrapeMs >= 700L) {
+                lastGroupScrapeMs = now
+                val autoResult = scrapeGroupInfoFromRoot(root, requireGroupHints = true)
+                if (autoResult != null && autoResult.second > 0) {
+                    MangoBotState.updateSnapshot { snap ->
+                        snap.copy(
+                            contactName = autoResult.first,
+                            statusText = "Scraped +${autoResult.second} (${autoResult.third} total)"
+                        )
+                    }
+                }
+            }
+        }
+
+        if (!MangoBotState.isBotEnabled(this)) return
         if (now - lastTriggerMs < 1800L) return
 
-        val root = findTargetAppWindowRoot()?.first ?: return
         val extracted = extractChatFromTree(root, pkg) ?: return
         val signature = "${extracted.channel}:${extracted.contactName}:${extracted.messages.lastOrNull()?.text ?: ""}"
 
@@ -99,6 +118,139 @@ class MangoAccessibilityService : AccessibilityService() {
             visibleMessages = extracted.messages
         )
         return true
+    }
+
+    /**
+     * Captures WhatsApp Group Name + all visible member phone numbers from the current screen.
+     * Returns Triple(groupName, newlyAddedCount, totalSavedCountInGroup) or null if none found.
+     */
+    fun triggerManualGroupScrape(): Triple<String, Int, Int>? {
+        val (root, pkg) = findTargetAppWindowRoot() ?: return null
+        if (!pkg.startsWith("com.whatsapp")) return null
+        return scrapeGroupInfoFromRoot(root, requireGroupHints = false)
+    }
+
+    private fun scrapeGroupInfoFromRoot(
+        root: AccessibilityNodeInfo,
+        requireGroupHints: Boolean
+    ): Triple<String, Int, Int>? {
+        val orderedTexts = mutableListOf<String>()
+        var explicitGroupTitle: String? = null
+
+        fun walk(node: AccessibilityNodeInfo) {
+            if (!node.isVisibleToUser) return
+            if (!node.isEditable) {
+                val id = node.viewIdResourceName.orEmpty().lowercase()
+                val raw = node.text?.toString()?.trim()
+                    ?: node.contentDescription?.toString()?.trim()
+                if (!raw.isNullOrBlank()) {
+                    if (id.contains("subject") ||
+                        id.contains("group_name") ||
+                        id.contains("conversation_contact_name") ||
+                        id.contains("toolbar_title")
+                    ) {
+                        if (explicitGroupTitle == null &&
+                            !raw.equals("WhatsApp", true) &&
+                            !raw.equals("Group info", true)
+                        ) {
+                            explicitGroupTitle = raw
+                        }
+                    }
+                    orderedTexts.add(raw)
+                }
+            }
+            for (i in 0 until node.childCount) {
+                node.getChild(i)?.let { walk(it) }
+            }
+        }
+
+        walk(root)
+        if (orderedTexts.isEmpty()) return null
+
+        val hasGroupIndicators = orderedTexts.any { t ->
+            val lc = t.lowercase()
+            lc.contains("members") ||
+                lc.contains("participants") ||
+                lc == "group info" ||
+                lc.contains("invite via link") ||
+                lc.contains("group permissions") ||
+                lc.contains("group settings") ||
+                lc == "add"
+        }
+        if (requireGroupHints && !hasGroupIndicators) return null
+
+        val ignoredHeaders = setOf(
+            "whatsapp", "group info", "members", "participants", "search",
+            "back", "more options", "audio", "video", "add", "invite via link",
+            "community", "encryption", "disappearing messages", "mute notifications"
+        )
+        val groupHeaderCandidate = explicitGroupTitle ?: orderedTexts.firstOrNull { t ->
+            val lc = t.lowercase()
+            t.length in 2..64 &&
+                lc !in ignoredHeaders &&
+                !t.matches(Regex("^\\+?[\\d\\s().-]{7,}$")) &&
+                !lc.endsWith("members") &&
+                !lc.endsWith("participants") &&
+                !t.matches(Regex("^\\d{1,2}:\\d{2}(\\s?[AP]M)?$", RegexOption.IGNORE_CASE))
+        }
+
+        if (!groupHeaderCandidate.isNullOrBlank() &&
+            !groupHeaderCandidate.startsWith("Group ·", ignoreCase = true)
+        ) {
+            lastGroupNameSeen = groupHeaderCandidate
+        }
+        val groupName = (if (!groupHeaderCandidate.isNullOrBlank() && hasGroupIndicators) {
+            groupHeaderCandidate
+        } else {
+            lastGroupNameSeen.ifBlank { groupHeaderCandidate ?: "WhatsApp Group" }
+        })
+
+        val phoneRegex = Regex("\\+?\\d[\\d\\s().-]{6,18}\\d")
+        val seenDigits = linkedSetOf<String>()
+        val extracted = mutableListOf<ScrapedMember>()
+        var lastNonPhoneLabel = ""
+
+        for (t in orderedTexts) {
+            val trimmed = t.trim()
+            if (trimmed.isBlank()) continue
+            if (trimmed.matches(Regex("^\\d{1,2}:\\d{2}(\\s?[AP]M)?$", RegexOption.IGNORE_CASE))) continue
+            val lc = trimmed.lowercase()
+            if (lc.contains("members") || lc.contains("participants")) continue
+
+            val matches = phoneRegex.findAll(trimmed).toList()
+            if (matches.isEmpty()) {
+                if (trimmed.length in 2..40 && lc !in ignoredHeaders && trimmed != groupName) {
+                    lastNonPhoneLabel = trimmed.trimStart('~').trim()
+                }
+                continue
+            }
+
+            for (m in matches) {
+                val digits = m.value.replace(Regex("[^\\d]"), "")
+                if (digits.length !in 8..15) continue
+                if (m.value.matches(Regex("^\\d{4}[-/]\\d{2}[-/]\\d{2}$"))) continue
+                if (!seenDigits.add(digits)) continue
+                val formatted = if (m.value.trim().startsWith("+")) "+$digits"
+                else if (digits.length == 10) "+91$digits" else "+$digits"
+                val sameLineRemainder = trimmed.replace(m.value, " ")
+                    .replace(Regex("[~|,:;\\-•]+"), " ")
+                    .trim()
+                val name = when {
+                    sameLineRemainder.length in 2..40 && !sameLineRemainder.matches(Regex("^\\d+$")) -> sameLineRemainder
+                    lastNonPhoneLabel.isNotBlank() -> lastNonPhoneLabel
+                    else -> ""
+                }
+                extracted.add(ScrapedMember(phone = formatted, displayName = name))
+                lastNonPhoneLabel = ""
+            }
+        }
+
+        if (extracted.isEmpty()) return null
+        val (savedGroup, addedCount) = MangoBotState.mergeScrapedGroup(this, groupName, extracted)
+        if (addedCount > 0) {
+            MangoApiClient.pushScrapedGroupToCloud(this, savedGroup)
+        }
+        return Triple(savedGroup.groupName, addedCount, savedGroup.members.size)
     }
 
     /**

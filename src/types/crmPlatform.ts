@@ -323,6 +323,20 @@ export interface CrmAgentMessage {
   createdAt: string;
 }
 
+export interface CrmScrapedMember {
+  phone: string;
+  displayName?: string;
+  capturedAt: string;
+}
+
+export interface CrmScrapedGroup {
+  id: string;
+  groupName: string;
+  source: "whatsapp_group" | "text_import";
+  members: CrmScrapedMember[];
+  updatedAt: string;
+}
+
 export interface CrmPlatformState {
   brandProfile: CrmBrandProfile;
   brandHistory: CrmBrandProfile[];
@@ -341,4 +355,5 @@ export interface CrmPlatformState {
   integrations: CrmIntegrationConnector[];
   auditLogs: CrmAuditLog[];
   agentMessages: CrmAgentMessage[];
+  scrapedGroups?: CrmScrapedGroup[];
 }
