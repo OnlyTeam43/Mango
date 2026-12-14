@@ -34,6 +34,9 @@ class MangoBubbleService : Service() {
     private var titleText: TextView? = null
     private var metaText: TextView? = null
     private var draftEdit: EditText? = null
+    private var saveNameEdit: EditText? = null
+    private var saveContactRow: LinearLayout? = null
+    private var lastSyncedContactKey: String = ""
     private val mainHandler = Handler(Looper.getMainLooper())
 
     private fun dp(value: Int): Int =
@@ -47,12 +50,32 @@ class MangoBubbleService : Service() {
             } else {
                 badgeText?.visibility = View.GONE
             }
-            titleText?.text = snap.contactName
+            titleText?.text = "⋮⋮ MONGA · ${snap.contactName}"
             metaText?.text = if (snap.aiScore > 0) {
                 "Score ${snap.aiScore}/100 · ${snap.sentiment} · ${snap.statusText}"
             } else {
                 snap.statusText
             }
+            val cKey = "${snap.contactName}:${snap.phone}:${snap.suggestedName}:${snap.isUnsavedNumber}"
+            if (saveNameEdit != null && cKey != lastSyncedContactKey) {
+                lastSyncedContactKey = cKey
+                val prefill = snap.suggestedName.ifBlank {
+                    if (!snap.isUnsavedNumber && snap.contactName != "Open any chat in WhatsApp / IG") {
+                        snap.contactName
+                    } else ""
+                }
+                saveNameEdit?.setText(prefill)
+                val targetLabel = snap.phone.ifBlank { snap.instagramHandle }.ifBlank { snap.contactName }
+                saveNameEdit?.hint = if (snap.isUnsavedNumber) {
+                    "Unsaved $targetLabel — enter name..."
+                } else {
+                    "Contact name..."
+                }
+            }
+            saveContactRow?.visibility = if (
+                snap.isUnsavedNumber || snap.phone.isNotBlank() || snap.instagramHandle.isNotBlank()
+            ) View.VISIBLE else View.GONE
+
             if (snap.draftedReply.isNotBlank() && draftEdit?.text.toString() != snap.draftedReply) {
                 draftEdit?.setText(snap.draftedReply)
             }
@@ -90,8 +113,8 @@ class MangoBubbleService : Service() {
         }
         val notif = NotificationCompat.Builder(this, channelId)
             .setSmallIcon(R.drawable.ic_mango_mark)
-            .setContentTitle("MangoLeads Bot Active")
-            .setContentText("Floating assistant ready for WhatsApp & Instagram")
+            .setContentTitle("MONGA Bot Active")
+            .setContentText("Reading open WhatsApp/IG chat (10-15 msgs) for reply review")
             .setOngoing(true)
             .build()
 
@@ -110,9 +133,9 @@ class MangoBubbleService : Service() {
             elevation = dp(6).toFloat()
         }
         val icon = ImageView(this).apply {
-            setImageResource(R.drawable.ic_mango_mark)
+            setImageResource(R.drawable.ic_monga_mascot)
         }
-        circle.addView(icon, FrameLayout.LayoutParams(dp(26), dp(26), Gravity.CENTER))
+        circle.addView(icon, FrameLayout.LayoutParams(dp(34), dp(34), Gravity.CENTER))
 
         wrapper.addView(
             circle,
@@ -202,6 +225,12 @@ class MangoBubbleService : Service() {
     private fun hidePanel() {
         panelView?.let { runCatching { windowManager.removeView(it) } }
         panelView = null
+        titleText = null
+        metaText = null
+        draftEdit = null
+        saveNameEdit = null
+        saveContactRow = null
+        lastSyncedContactKey = ""
     }
 
     private fun togglePanel() {
@@ -231,9 +260,12 @@ class MangoBubbleService : Service() {
             gravity = Gravity.CENTER_VERTICAL
         }
 
+        val mascotIcon = ImageView(this).apply {
+            setImageResource(R.drawable.ic_monga_mascot)
+        }
         val title = TextView(this).apply {
-            text = "⋮⋮ ${MangoBotState.snapshot.contactName}"
-            textSize = 14f
+            text = "⋮⋮ MONGA · ${MangoBotState.snapshot.contactName}"
+            textSize = 13f
             setTextColor(Color.parseColor("#1D1D1F"))
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
@@ -249,6 +281,7 @@ class MangoBubbleService : Service() {
             setOnClickListener { hidePanel() }
         }
         val miniBtnLp = LinearLayout.LayoutParams(dp(40), dp(34)).apply { marginStart = dp(4) }
+        topRow.addView(mascotIcon, LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginEnd = dp(6) })
         topRow.addView(title)
         topRow.addView(sizeBtn, miniBtnLp)
         topRow.addView(closeBtn, miniBtnLp)
@@ -257,8 +290,85 @@ class MangoBubbleService : Service() {
             text = MangoBotState.snapshot.statusText
             textSize = 11f
             setTextColor(Color.parseColor("#86868B"))
-            setPadding(0, dp(2), 0, dp(8))
+            setPadding(0, dp(2), 0, dp(6))
         }
+
+        val snapNow = MangoBotState.snapshot
+        val quickSaveRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, dp(6))
+            visibility = if (
+                snapNow.isUnsavedNumber || snapNow.phone.isNotBlank() || snapNow.instagramHandle.isNotBlank()
+            ) View.VISIBLE else View.GONE
+        }
+        val nameBg = GradientDrawable().apply {
+            setColor(Color.parseColor("#FFF9ED"))
+            cornerRadius = dp(6).toFloat()
+            setStroke(dp(1), Color.parseColor("#FFD68A"))
+        }
+        val nameInput = EditText(this).apply {
+            val initialPrefill = snapNow.suggestedName.ifBlank {
+                if (!snapNow.isUnsavedNumber && snapNow.contactName != "Open any chat in WhatsApp / IG") {
+                    snapNow.contactName
+                } else ""
+            }
+            setText(initialPrefill)
+            hint = if (snapNow.isUnsavedNumber) {
+                "Unsaved ${snapNow.phone.ifBlank { snapNow.contactName }} — enter name"
+            } else {
+                "Contact name to save..."
+            }
+            textSize = 12f
+            setSingleLine(true)
+            setTextColor(Color.parseColor("#1D1D1F"))
+            background = nameBg
+            setPadding(dp(8), dp(6), dp(8), dp(6))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginEnd = dp(6)
+            }
+        }
+        val saveContactBtn = Button(this).apply {
+            text = "Save"
+            textSize = 11f
+            setBackgroundColor(Color.parseColor("#25D366"))
+            setTextColor(Color.WHITE)
+            setOnClickListener {
+                val snap = MangoBotState.snapshot
+                val typedName = nameInput.text?.toString()?.trim().orEmpty()
+                val finalName = typedName
+                    .ifBlank { snap.suggestedName }
+                    .ifBlank { snap.contactName }
+                if (finalName.isBlank() || finalName == "Open any chat in WhatsApp / IG") {
+                    Toast.makeText(this@MangoBubbleService, "Enter a name first", Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                val newContact = MobileContact(
+                    id = "c_${(snap.phone.ifBlank { snap.instagramHandle }.ifBlank { finalName }).hashCode()}",
+                    name = finalName,
+                    phone = snap.phone.ifBlank {
+                        if (snap.contactName.matches(Regex("^\\+?[\\d\\s().-]{7,}$"))) snap.contactName else ""
+                    },
+                    socialDetail = snap.instagramHandle,
+                    about = "Saved from ${snap.channel} via MONGA",
+                    approxDealPrice = "",
+                    socialTag = if (snap.channel.contains("instagram")) "Instagram DM" else "WhatsApp"
+                )
+                MangoBotState.upsertContact(this@MangoBubbleService, newContact)
+                MangoApiClient.syncManualContactToCloud(this@MangoBubbleService, newContact)
+                MangoBotState.updateSnapshot {
+                    it.copy(
+                        contactName = finalName,
+                        suggestedName = finalName,
+                        isUnsavedNumber = false,
+                        statusText = "Saved '$finalName' to Contacts!"
+                    )
+                }
+                Toast.makeText(this@MangoBubbleService, "Saved $finalName!", Toast.LENGTH_SHORT).show()
+            }
+        }
+        quickSaveRow.addView(nameInput)
+        quickSaveRow.addView(saveContactBtn, LinearLayout.LayoutParams(dp(64), dp(34)))
 
         val editBg = GradientDrawable().apply {
             setColor(Color.parseColor("#F5F5F7"))
@@ -266,7 +376,7 @@ class MangoBubbleService : Service() {
         }
         val edit = EditText(this).apply {
             setText(MangoBotState.snapshot.draftedReply)
-            hint = "Open WhatsApp/IG chat & tap Read or Voice..."
+            hint = "Open WhatsApp/IG chat (not list) & tap Read or Voice..."
             textSize = 13f
             minLines = 3
             setTextColor(Color.parseColor("#1D1D1F"))
@@ -277,6 +387,8 @@ class MangoBubbleService : Service() {
         titleText = title
         metaText = meta
         draftEdit = edit
+        saveNameEdit = nameInput
+        saveContactRow = quickSaveRow
 
         val actionsRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -413,6 +525,7 @@ class MangoBubbleService : Service() {
 
         card.addView(topRow)
         card.addView(meta)
+        card.addView(quickSaveRow)
         card.addView(edit)
         card.addView(actionsRow)
         card.addView(scrapeRow)

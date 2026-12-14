@@ -164,10 +164,10 @@ object ContactsUiHelper {
             nameRow.addView(nameTxt)
             nameRow.addView(tagTxt)
 
+            val primaryNumber = contact.phone.ifBlank { contact.socialDetail }
             val metaParts = listOfNotNull(
-                contact.phone.ifBlank { null },
-                contact.socialDetail.ifBlank { null },
-                contact.approxDealPrice.ifBlank { null }?.let { "₹$it" }
+                primaryNumber.ifBlank { null },
+                contact.approxDealPrice.ifBlank { null }?.takeIf { it != "0" }?.let { "₹$it" }
             )
             val metaTxt = TextView(ctx).apply {
                 text = metaParts.joinToString(" · ")
@@ -182,17 +182,6 @@ object ContactsUiHelper {
             topRow.addView(avatarView, avatarLp)
             topRow.addView(infoCol)
             leftCol.addView(topRow)
-
-            if (contact.about.isNotBlank()) {
-                val aboutTxt = TextView(ctx).apply {
-                    text = contact.about
-                    textSize = 12f
-                    setTextColor(Color.parseColor("#3A3A3C"))
-                    maxLines = 2
-                    setPadding(0, dp(ctx, 7), 0, 0)
-                }
-                leftCol.addView(aboutTxt)
-            }
             card.addView(leftCol)
 
             // Right-side compact rectangular action buttons: Call, WA, IG

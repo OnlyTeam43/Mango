@@ -49,6 +49,25 @@
             android:exported="false"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
+        <activity
+            android:name=".QuickBotLauncherActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <receiver
+            android:name=".MongaWidgetProvider"
+            android:exported="true"
+            android:label="MONGA Quick Bot">
+            <intent-filter>
+                <action android:name="android.app.widget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/monga_widget_info" />
+        </receiver>
+
         <service
             android:name=".MangoBubbleService"
             android:enabled="true"

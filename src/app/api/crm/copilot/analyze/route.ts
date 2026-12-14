@@ -83,7 +83,7 @@ export async function POST(request: Request) {
     const newMessages = [...workingContact.messages];
     let updatedMemory = workingContact.memory;
 
-    for (const vm of data.visibleMessages.slice(-12)) {
+    for (const vm of data.visibleMessages.slice(-15)) {
       const mappedSender = vm.sender === "me" ? ("human_teammate" as const) : ("lead" as const);
       const key = `${mappedSender}:${vm.text.trim()}`;
       if (!existingSet.has(key)) {

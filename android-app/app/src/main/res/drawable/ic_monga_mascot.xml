@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="64dp"
+    android:height="64dp"
+    android:viewportWidth="64"
+    android:viewportHeight="64">
+    <!-- Small green mango leaf at top -->
+    <path
+        android:fillColor="#30D158"
+        android:pathData="M33,8 C41,5 48,8 50,14 C43,16 37,14 33,8 Z" />
+    <!-- Stem -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#6E4726"
+        android:strokeWidth="3"
+        android:strokeLineCap="round"
+        android:pathData="M31,14 Q32,8 35,6" />
+    <!-- Golden Mango Body -->
+    <path
+        android:fillColor="#FF9F0A"
+        android:pathData="M32,12 C45,12 52,21 51,33 C50,45 41,56 30,57 C20,58 13,49 13,37 C13,22 21,12 32,12 Z" />
+    <!-- Soft Warm Cheek Highlights -->
+    <path
+        android:fillColor="#FF6B4A"
+        android:fillAlpha="0.45"
+        android:pathData="M21,37 m-3,0 a3,2.2 0 1,0 6,0 a3,2.2 0 1,0 -6,0" />
+    <path
+        android:fillColor="#FF6B4A"
+        android:fillAlpha="0.45"
+        android:pathData="M42,37 m-3,0 a3,2.2 0 1,0 6,0 a3,2.2 0 1,0 -6,0" />
+    <!-- Cute Left & Right Eyes -->
+    <path
+        android:fillColor="#1D1D1F"
+        android:pathData="M24.5,31 m-2.8,0 a2.8,3.2 0 1,0 5.6,0 a2.8,3.2 0 1,0 -5.6,0" />
+    <path
+        android:fillColor="#1D1D1F"
+        android:pathData="M38.5,31 m-2.8,0 a2.8,3.2 0 1,0 5.6,0 a2.8,3.2 0 1,0 -5.6,0" />
+    <!-- Eye Sparkles -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M25.5,29.8 m-1,0 a1,1 0 1,0 2,0 a1,1 0 1,0 -2,0" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M39.5,29.8 m-1,0 a1,1 0 1,0 2,0 a1,1 0 1,0 -2,0" />
+    <!-- Happy Smile -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#1D1D1F"
+        android:strokeWidth="3"
+        android:strokeLineCap="round"
+        android:pathData="M25,39 Q31.5,46 38,39" />
+</vector>

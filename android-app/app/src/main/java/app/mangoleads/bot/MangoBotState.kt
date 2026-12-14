@@ -44,11 +44,16 @@ data class ScrapedGroup(
 data class BotLiveSnapshot(
     val unreadCount: Int = 0,
     val contactName: String = "Open any chat in WhatsApp / IG",
+    val phone: String = "",
+    val instagramHandle: String = "",
+    val isUnsavedNumber: Boolean = false,
+    val suggestedName: String = "",
     val channel: String = "whatsapp",
+    val messageCount: Int = 0,
     val aiScore: Int = 0,
     val sentiment: String = "neutral",
     val draftedReply: String = "",
-    val statusText: String = "Waiting for open chat",
+    val statusText: String = "MONGA ready — open a chat",
     val persistedToCloud: Boolean = false
 )
 

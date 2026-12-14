@@ -3,6 +3,8 @@ package app.mangoleads.bot
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.annotation.SuppressLint
 import android.app.AlertDialog
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
@@ -243,7 +245,7 @@ class MainActivity : AppCompatActivity() {
             menu.add(0, 1, 0, "Contacts").setIcon(R.drawable.ic_nav_crm)
             menu.add(0, 2, 1, "Notes").setIcon(R.drawable.ic_nav_notes)
             menu.add(0, 3, 2, "Scrapper").setIcon(R.drawable.ic_nav_scrapper)
-            menu.add(0, 4, 3, "Bot").setIcon(R.drawable.ic_nav_bot)
+            menu.add(0, 4, 3, "MONGA").setIcon(R.drawable.ic_nav_bot)
             menu.add(0, 5, 4, "Settings").setIcon(R.drawable.ic_nav_settings)
 
             setOnItemSelectedListener { item ->
@@ -397,7 +399,7 @@ class MainActivity : AppCompatActivity() {
             1 -> "Contacts"
             2 -> "Notes"
             3 -> "Scrapper"
-            4 -> "Bot Copilot"
+            4 -> "MONGA Bot"
             5 -> "Settings"
             else -> "MangoLeads"
         }
@@ -425,7 +427,7 @@ class MainActivity : AppCompatActivity() {
             "Contacts",
             "Notes",
             "Scrapper (WhatsApp Groups)",
-            "Bot Copilot",
+            "MONGA Bot",
             "Settings & Google Sign-In"
         )
         AlertDialog.Builder(this)
@@ -812,13 +814,23 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(16), dp(18), dp(16), dp(24))
         }
 
+        val headerRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val mascotView = ImageView(this).apply {
+            setImageResource(R.drawable.ic_monga_mascot)
+        }
         val header = TextView(this).apply {
-            text = "MangoLeads Bot Copilot"
-            textSize = 19f
+            text = "MONGA"
+            textSize = 20f
+            setTypeface(Typeface.DEFAULT_BOLD)
             setTextColor(Color.parseColor("#1D1D1F"))
         }
+        headerRow.addView(mascotView, LinearLayout.LayoutParams(dp(34), dp(34)).apply { marginEnd = dp(8) })
+        headerRow.addView(header)
         val sub = TextView(this).apply {
-            text = "Reads open WhatsApp/Instagram chat, syncs leads, and drafts text by AI or Voice."
+            text = "Reads only your open WhatsApp/IG chat (10-15 msgs), detects unsaved names, and drafts replies."
             textSize = 12f
             setTextColor(Color.parseColor("#86868B"))
             setPadding(0, dp(4), 0, dp(14))
@@ -894,11 +906,28 @@ class MainActivity : AppCompatActivity() {
         }
 
         val launchBubbleBtn = Button(this).apply {
-            text = "Launch Bot Bubble"
+            text = "Launch MONGA Bubble"
             textSize = 12f
             setBackgroundColor(Color.parseColor("#FF9F0A"))
             setTextColor(Color.WHITE)
             setOnClickListener { startBubbleIfPermitted() }
+        }
+        val pinWidgetBtn = Button(this).apply {
+            text = "Add MONGA Quick Widget to Home"
+            textSize = 12f
+            setOnClickListener {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    val awm = getSystemService(AppWidgetManager::class.java)
+                    val provider = ComponentName(this@MainActivity, MongaWidgetProvider::class.java)
+                    if (awm != null && awm.isRequestPinAppWidgetSupported) {
+                        awm.requestPinAppWidget(provider, null, null)
+                    } else {
+                        Toast.makeText(this@MainActivity, "Long-press Home screen -> Widgets -> MONGA", Toast.LENGTH_LONG).show()
+                    }
+                } else {
+                    Toast.makeText(this@MainActivity, "Long-press Home screen -> Widgets -> MONGA", Toast.LENGTH_LONG).show()
+                }
+            }
         }
         val launchLp = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
@@ -913,6 +942,7 @@ class MainActivity : AppCompatActivity() {
         permsCard.addView(accessBtn)
         permsCard.addView(voiceBtn, launchLp)
         permsCard.addView(launchBubbleBtn, launchLp)
+        permsCard.addView(pinWidgetBtn, launchLp)
 
         livePreviewText = TextView(this).apply {
             text = "Waiting for WhatsApp or Instagram chat..."
@@ -926,7 +956,7 @@ class MainActivity : AppCompatActivity() {
             LinearLayout.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(12) }
 
-        col.addView(header)
+        col.addView(headerRow)
         col.addView(sub)
         col.addView(toggleCard)
         col.addView(permsCard, permsLp)

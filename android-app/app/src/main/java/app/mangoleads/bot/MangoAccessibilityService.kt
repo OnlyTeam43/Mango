@@ -4,6 +4,7 @@ import android.accessibilityservice.AccessibilityService
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.graphics.Rect
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -69,7 +70,7 @@ class MangoAccessibilityService : AccessibilityService() {
         if (now - lastTriggerMs < 1800L) return
 
         val extracted = extractChatFromTree(root, pkg) ?: return
-        val signature = "${extracted.channel}:${extracted.contactName}:${extracted.messages.lastOrNull()?.text ?: ""}"
+        val signature = "${extracted.channel}:${extracted.contactName}:${extracted.messages.size}:${extracted.messages.lastOrNull()?.text ?: ""}"
 
         if (signature != lastAnalyzedKey && extracted.messages.isNotEmpty()) {
             lastTriggerMs = now
@@ -80,7 +81,9 @@ class MangoAccessibilityService : AccessibilityService() {
                 phone = extracted.phone,
                 instagramHandle = extracted.instagramHandle,
                 channel = extracted.channel,
-                visibleMessages = extracted.messages
+                visibleMessages = extracted.messages,
+                isUnsavedNumber = extracted.isUnsavedNumber,
+                suggestedName = extracted.suggestedName
             )
         }
     }
@@ -115,7 +118,9 @@ class MangoAccessibilityService : AccessibilityService() {
             phone = extracted.phone,
             instagramHandle = extracted.instagramHandle,
             channel = extracted.channel,
-            visibleMessages = extracted.messages
+            visibleMessages = extracted.messages,
+            isUnsavedNumber = extracted.isUnsavedNumber,
+            suggestedName = extracted.suggestedName
         )
         return true
     }
@@ -342,71 +347,134 @@ class MangoAccessibilityService : AccessibilityService() {
         val contactName: String,
         val phone: String?,
         val instagramHandle: String?,
+        val isUnsavedNumber: Boolean,
+        val suggestedName: String,
         val messages: List<ChatScreenMessage>
     )
 
+    private data class PositionedText(
+        val text: String,
+        val rect: Rect,
+        val viewId: String
+    )
+
     private fun extractChatFromTree(root: AccessibilityNodeInfo, pkg: String): ExtractedChat? {
+        // Strict open-chat guard: only read when an actual chat composer input is open on screen!
+        // Prevents reading contact lists / home feed / inbox preview screens.
+        val composer = findComposerInputNode(root, pkg) ?: return null
+        val composerRect = Rect().also { composer.getBoundsInScreen(it) }
+
+        val dm = resources.displayMetrics
+        val screenWidth = dm.widthPixels.coerceAtLeast(1)
+        val screenHeight = dm.heightPixels.coerceAtLeast(1)
         val isIg = pkg == "com.instagram.android"
         val channel = if (isIg) "instagram_dm" else "whatsapp"
 
         var explicitHeader: String? = null
-        val explicitMessages = mutableListOf<String>()
-        val allTexts = mutableListOf<String>()
+        val toolbarCandidates = mutableListOf<PositionedText>()
+        val explicitMessages = mutableListOf<PositionedText>()
+        val bodyCandidates = mutableListOf<PositionedText>()
 
-        inspectTree(root, pkg, onHeader = { explicitHeader = it }, onMsg = { explicitMessages.add(it) }, onAny = { allTexts.add(it) })
+        fun walkChat(node: AccessibilityNodeInfo) {
+            if (!node.isVisibleToUser) return
+            if (!node.isEditable) {
+                val txt = node.text?.toString()?.trim()
+                if (!txt.isNullOrEmpty()) {
+                    val rect = Rect().also { node.getBoundsInScreen(it) }
+                    val id = node.viewIdResourceName.orEmpty().lowercase()
+                    if ((pkg.startsWith("com.whatsapp") && id.contains("conversation_contact_name")) ||
+                        (pkg == "com.instagram.android" && (id.contains("header_title") || id.contains("thread_title")))
+                    ) {
+                        if (explicitHeader == null) explicitHeader = txt
+                    } else if ((pkg.startsWith("com.whatsapp") && id.contains("message_text")) ||
+                        (pkg == "com.instagram.android" && id.contains("thread_item"))
+                    ) {
+                        explicitMessages.add(PositionedText(txt, rect, id))
+                    } else if (rect.top < (screenHeight * 0.16).toInt() && rect.bottom < composerRect.top) {
+                        toolbarCandidates.add(PositionedText(txt, rect, id))
+                    } else if (rect.top >= (screenHeight * 0.11).toInt() && rect.bottom <= composerRect.top) {
+                        bodyCandidates.add(PositionedText(txt, rect, id))
+                    }
+                }
+            }
+            for (i in 0 until node.childCount) {
+                val child = node.getChild(i) ?: continue
+                walkChat(child)
+            }
+        }
+
+        walkChat(root)
 
         val ignoreSet = setOf(
             "Type a message", "Message", "Message...", "Voice call", "Video call",
             "Search", "Camera", "Send", "Emoji", "Attach", "Online", "typing...",
-            "Back", "More options", "Chats", "Updates", "Calls", "Communities", "Tools"
+            "Back", "More options", "Chats", "Updates", "Calls", "Communities", "Tools",
+            "Today", "Yesterday", "Unread messages", "Tap for more info"
         )
 
-        val cleanedMessages = (if (explicitMessages.isNotEmpty()) explicitMessages else allTexts.drop(1))
-            .filter { t ->
-                t.length > 1 && t !in ignoreSet && !t.matches(Regex("^\\d{1,2}:\\d{2}(\\s?[AP]M)?$", RegexOption.IGNORE_CASE))
-            }
-            .takeLast(12)
+        val contactName = explicitHeader ?: toolbarCandidates.firstOrNull { pt ->
+            val t = pt.text
+            t.length > 1 &&
+                t !in ignoreSet &&
+                !t.equals("last seen", ignoreCase = true) &&
+                !t.startsWith("last seen", ignoreCase = true) &&
+                !t.matches(Regex("^\\d{1,2}:\\d{2}(\\s?[AP]M)?$", RegexOption.IGNORE_CASE))
+        }?.text ?: return null
 
-        val contactName = explicitHeader ?: allTexts.firstOrNull { it !in ignoreSet && it.length > 1 } ?: return null
+        val rawMsgNodes = if (explicitMessages.isNotEmpty()) explicitMessages else bodyCandidates
+        val cleanedMessages = rawMsgNodes
+            .filter { pt ->
+                val t = pt.text
+                t.length > 1 &&
+                    t != contactName &&
+                    t !in ignoreSet &&
+                    !t.startsWith("Messages and calls are end-to-end encrypted", ignoreCase = true) &&
+                    !t.matches(Regex("^\\d{1,2}:\\d{2}(\\s?[AP]M)?$", RegexOption.IGNORE_CASE)) &&
+                    !t.matches(Regex("^\\d+\\s+unread\\s+messages?$", RegexOption.IGNORE_CASE))
+            }
+            .takeLast(15)
+            .map { pt ->
+                val sender = if (pt.rect.centerX() > (screenWidth * 0.52).toInt()) "me" else "lead"
+                ChatScreenMessage(sender = sender, text = pt.text)
+            }
+
         if (cleanedMessages.isEmpty()) return null
 
-        val isPhone = contactName.matches(Regex("^\\+?[\\d\\s()-]{7,}$"))
+        val isPhone = contactName.matches(Regex("^\\+?[\\d\\s().-]{7,}$"))
+        val headerPhone = if (!isIg && isPhone) {
+            contactName
+        } else {
+            toolbarCandidates.firstOrNull { it.text.matches(Regex("^\\+?[\\d\\s().-]{7,}$")) }?.text
+        }
+        val normalizedHeaderDigits = headerPhone?.replace(Regex("[^\\d]"), "").orEmpty()
+        val alreadySaved = MangoBotState.getContacts(this).any { c ->
+            val cd = c.phone.replace(Regex("[^\\d]"), "")
+            (normalizedHeaderDigits.length >= 7 && cd == normalizedHeaderDigits) ||
+                c.name.equals(contactName, ignoreCase = true) ||
+                (isIg && c.socialDetail.trimStart('@').equals(contactName.trimStart('@'), ignoreCase = true))
+        }
+
+        // Try extracting a self-introduced name from the last 10-15 messages if unsaved
+        val introRegex = Regex("(?:i am|i'm|my name is|this is|naam)\\s+([A-Za-z]{2,18}(?:\\s+[A-Za-z]{2,18})?)", RegexOption.IGNORE_CASE)
+        var suggested = ""
+        if (isPhone || !alreadySaved) {
+            for (msg in cleanedMessages.filter { it.sender == "lead" }.asReversed()) {
+                val m = introRegex.find(msg.text)
+                if (m != null) {
+                    suggested = m.groupValues[1].trim()
+                    break
+                }
+            }
+        }
+
         return ExtractedChat(
             channel = channel,
             contactName = contactName,
-            phone = if (!isIg && isPhone) contactName else null,
+            phone = headerPhone,
             instagramHandle = if (isIg) "@${contactName.trimStart('@')}" else null,
-            messages = cleanedMessages.map { ChatScreenMessage(sender = "lead", text = it) }
+            isUnsavedNumber = isPhone || !alreadySaved,
+            suggestedName = suggested,
+            messages = cleanedMessages
         )
-    }
-
-    private fun inspectTree(
-        node: AccessibilityNodeInfo,
-        pkg: String,
-        onHeader: (String) -> Unit,
-        onMsg: (String) -> Unit,
-        onAny: (String) -> Unit
-    ) {
-        if (!node.isVisibleToUser) return
-        if (!node.isEditable) {
-            val txt = node.text?.toString()?.trim()
-            if (!txt.isNullOrEmpty()) {
-                val id = node.viewIdResourceName.orEmpty().lowercase()
-                if ((pkg.startsWith("com.whatsapp") && id.contains("conversation_contact_name")) ||
-                    (pkg == "com.instagram.android" && (id.contains("header_title") || id.contains("thread_title")))
-                ) {
-                    onHeader(txt)
-                } else if ((pkg.startsWith("com.whatsapp") && id.contains("message_text")) ||
-                    (pkg == "com.instagram.android" && id.contains("thread_item"))
-                ) {
-                    onMsg(txt)
-                }
-                onAny(txt)
-            }
-        }
-        for (i in 0 until node.childCount) {
-            val child = node.getChild(i) ?: continue
-            inspectTree(child, pkg, onHeader, onMsg, onAny)
-        }
     }
 }

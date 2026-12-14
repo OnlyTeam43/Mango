@@ -183,18 +183,26 @@ object MangoApiClient {
         phone: String?,
         instagramHandle: String?,
         channel: String,
-        visibleMessages: List<ChatScreenMessage>
+        visibleMessages: List<ChatScreenMessage>,
+        isUnsavedNumber: Boolean = false,
+        suggestedName: String = ""
     ) {
         val serverUrl = MangoBotState.getServerUrl(context).trimEnd('/')
         val token = MangoBotState.getPairingToken(context)
         val geminiKey = MangoBotState.getGeminiApiKey(context)
         val unread = MangoBotState.snapshot.unreadCount
+        val recentMsgs = visibleMessages.takeLast(15)
 
         MangoBotState.updateSnapshot {
             it.copy(
                 contactName = contactName,
+                phone = phone ?: "",
+                instagramHandle = instagramHandle ?: "",
+                isUnsavedNumber = isUnsavedNumber,
+                suggestedName = suggestedName,
                 channel = channel,
-                statusText = "Reading chat & drafting reply..."
+                messageCount = recentMsgs.size,
+                statusText = "Reading ${recentMsgs.size} msgs & drafting..."
             )
         }
 
@@ -212,7 +220,7 @@ object MangoApiClient {
                 }
 
                 val msgArray = JSONArray()
-                visibleMessages.takeLast(12).forEach { msg ->
+                recentMsgs.forEach { msg ->
                     msgArray.put(
                         JSONObject().apply {
                             put("sender", msg.sender)
@@ -236,101 +244,106 @@ object MangoApiClient {
                 val stream = if (code in 200..299) conn.inputStream else conn.errorStream
                 val text = BufferedReader(InputStreamReader(stream)).use { it.readText() }
 
+                var finalDraft = ""
+                var finalAiScore = 0
+                var finalSentiment = "neutral"
+                var finalPersisted = false
+                var finalSuggested = suggestedName
+                var finalSummary = recentMsgs.lastOrNull()?.text ?: ""
+                var finalContactId = "c_${contactName.hashCode()}"
+                var finalDealPrice = ""
+                var finalPhone = phone ?: ""
+                var finalIg = instagramHandle ?: ""
+                var statusMsg = "Draft Ready"
+
                 if (code in 200..299) {
                     val json = JSONObject(text)
                     val contact = json.optJSONObject("contact")
-                    val aiScore = contact?.optInt("aiScore", 0) ?: 0
-                    val sentiment = contact?.optString("sentiment", "neutral") ?: "neutral"
-                    var drafted = json.optString("draftedReply", "")
+                    finalAiScore = contact?.optInt("aiScore", 0) ?: 0
+                    finalSentiment = contact?.optString("sentiment", "neutral") ?: "neutral"
+                    finalDraft = json.optString("draftedReply", "")
                     val providerUsed = json.optString("providerUsed", "")
-                    val persisted = json.optBoolean("persistedToCloud", false)
-                    val summary = contact?.optString("summary", "") ?: ""
+                    finalPersisted = json.optBoolean("persistedToCloud", false)
+                    finalSummary = contact?.optString("summary", "").orEmpty().ifBlank { finalSummary }
+                    finalContactId = contact?.optString("id")?.ifBlank { finalContactId } ?: finalContactId
+                    finalDealPrice = contact?.optString("approxDealPrice", "")?.takeIf { it != "0" } ?: ""
+                    finalPhone = finalPhone.ifBlank { contact?.optString("phone") ?: "" }
+                    finalIg = finalIg.ifBlank { contact?.optString("instagramHandle") ?: "" }
+                    statusMsg = if (finalPersisted) "Synced (${recentMsgs.size} msgs)" else "Ready (${recentMsgs.size} msgs)"
 
-                    if (geminiKey.isNotBlank() && (drafted.isBlank() || providerUsed.contains("sandbox"))) {
-                        val direct = callGeminiDirect(geminiKey, contactName, channel, visibleMessages)
-                        if (!direct.isNullOrBlank()) drafted = direct
+                    if (geminiKey.isNotBlank() && (finalDraft.isBlank() || providerUsed.contains("sandbox"))) {
+                        val direct = callGeminiDirect(geminiKey, contactName, channel, recentMsgs, isUnsavedNumber)
+                        if (direct != null) {
+                            finalDraft = direct.first
+                            if (finalSuggested.isBlank() && direct.second.isNotBlank()) {
+                                finalSuggested = direct.second
+                            }
+                            statusMsg = "MONGA Gemini Ready (${recentMsgs.size} msgs)"
+                        }
                     }
+                } else if (geminiKey.isNotBlank()) {
+                    val direct = callGeminiDirect(geminiKey, contactName, channel, recentMsgs, isUnsavedNumber)
+                    if (direct != null) {
+                        finalDraft = direct.first
+                        if (finalSuggested.isBlank() && direct.second.isNotBlank()) {
+                            finalSuggested = direct.second
+                        }
+                        statusMsg = "MONGA Gemini Ready (${recentMsgs.size} msgs)"
+                    } else {
+                        statusMsg = "Sync HTTP $code"
+                    }
+                } else {
+                    statusMsg = "Sync HTTP $code"
+                }
 
-                    // Save/update directly into Android Contacts list too
+                // Only auto-upsert contacts that already have a saved name; unsaved numbers wait for 1-click Save on MONGA card
+                if (!isUnsavedNumber) {
                     MangoBotState.upsertContact(
                         context,
                         MobileContact(
-                            id = contact?.optString("id")?.ifBlank { "c_${contactName.hashCode()}" }
-                                ?: "c_${contactName.hashCode()}",
+                            id = finalContactId,
                             name = contactName,
-                            phone = phone ?: contact?.optString("phone") ?: "",
-                            socialDetail = instagramHandle ?: contact?.optString("instagramHandle") ?: "",
-                            about = summary.ifBlank { visibleMessages.lastOrNull()?.text ?: "" },
-                            approxDealPrice = contact?.optString("approxDealPrice", "")?.takeIf { it != "0" } ?: "",
+                            phone = finalPhone,
+                            socialDetail = finalIg,
+                            about = finalSummary,
+                            approxDealPrice = finalDealPrice,
                             socialTag = if (channel.contains("instagram")) "Instagram DM" else "WhatsApp"
                         )
                     )
+                }
 
-                    MangoBotState.updateSnapshot {
-                        it.copy(
-                            contactName = contactName,
-                            channel = channel,
-                            aiScore = aiScore,
-                            sentiment = sentiment,
-                            draftedReply = drafted,
-                            persistedToCloud = persisted,
-                            statusText = if (persisted) "Synced & Gemini Ready" else "Draft Ready"
-                        )
-                    }
-                } else {
-                    val direct = if (geminiKey.isNotBlank()) {
-                        callGeminiDirect(geminiKey, contactName, channel, visibleMessages)
-                    } else null
-                    if (!direct.isNullOrBlank()) {
-                        MangoBotState.upsertContact(
-                            context,
-                            MobileContact(
-                                id = "c_${contactName.hashCode()}",
-                                name = contactName,
-                                phone = phone ?: "",
-                                socialDetail = instagramHandle ?: "",
-                                about = visibleMessages.lastOrNull()?.text ?: "",
-                                approxDealPrice = "",
-                                socialTag = if (channel.contains("instagram")) "Instagram DM" else "WhatsApp"
-                            )
-                        )
-                        MangoBotState.updateSnapshot {
-                            it.copy(
-                                contactName = contactName,
-                                channel = channel,
-                                draftedReply = direct,
-                                statusText = "Gemini Draft Ready (Local)"
-                            )
-                        }
-                    } else {
-                        MangoBotState.updateSnapshot {
-                            it.copy(statusText = "Sync HTTP $code")
-                        }
-                    }
+                MangoBotState.updateSnapshot {
+                    it.copy(
+                        contactName = contactName,
+                        phone = finalPhone,
+                        instagramHandle = finalIg,
+                        isUnsavedNumber = isUnsavedNumber,
+                        suggestedName = finalSuggested,
+                        channel = channel,
+                        messageCount = recentMsgs.size,
+                        aiScore = finalAiScore,
+                        sentiment = finalSentiment,
+                        draftedReply = finalDraft,
+                        persistedToCloud = finalPersisted,
+                        statusText = statusMsg
+                    )
                 }
             } catch (e: Exception) {
                 val direct = if (geminiKey.isNotBlank()) {
-                    callGeminiDirect(geminiKey, contactName, channel, visibleMessages)
+                    callGeminiDirect(geminiKey, contactName, channel, recentMsgs, isUnsavedNumber)
                 } else null
-                if (!direct.isNullOrBlank()) {
-                    MangoBotState.upsertContact(
-                        context,
-                        MobileContact(
-                            id = "c_${contactName.hashCode()}",
-                            name = contactName,
-                            phone = phone ?: "",
-                            socialDetail = instagramHandle ?: "",
-                            about = visibleMessages.lastOrNull()?.text ?: "",
-                            approxDealPrice = "",
-                            socialTag = if (channel.contains("instagram")) "Instagram DM" else "WhatsApp"
-                        )
-                    )
+                if (direct != null) {
                     MangoBotState.updateSnapshot {
                         it.copy(
                             contactName = contactName,
+                            phone = phone ?: "",
+                            instagramHandle = instagramHandle ?: "",
+                            isUnsavedNumber = isUnsavedNumber,
+                            suggestedName = suggestedName.ifBlank { direct.second },
                             channel = channel,
-                            draftedReply = direct,
-                            statusText = "Gemini Draft Ready (Offline Server)"
+                            messageCount = recentMsgs.size,
+                            draftedReply = direct.first,
+                            statusText = "MONGA Gemini Ready (${recentMsgs.size} msgs)"
                         )
                     }
                 } else {
@@ -346,18 +359,34 @@ object MangoApiClient {
         apiKey: String,
         contactName: String,
         channel: String,
-        visibleMessages: List<ChatScreenMessage>
-    ): String? {
+        visibleMessages: List<ChatScreenMessage>,
+        detectName: Boolean
+    ): Pair<String, String>? {
         val models = listOf("gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3-flash-preview")
-        val transcript = visibleMessages.takeLast(8).joinToString("\n") { "${it.sender}: ${it.text}" }
-        val prompt = """
-            You are a helpful human sales/support assistant replying on $channel.
-            Lead name: $contactName
-            Recent chat messages:
+        val transcript = visibleMessages.takeLast(15).joinToString("\n") {
+            val who = if (it.sender == "me") "Me" else "Lead"
+            "$who: ${it.text}"
+        }
+        val prompt = if (detectName) {
+            """
+            You are MONGA, a warm human sales/support assistant replying on $channel.
+            Opened chat header: $contactName
+            Last ${visibleMessages.takeLast(15).size} messages:
             $transcript
 
-            Write one warm, concise, human-sounding reply (1-3 short sentences). Do not invent pricing or promises not present in the chat. Output ONLY the reply text.
-        """.trimIndent()
+            1. If the lead's real name appears in the messages, write it on line 1 as: NAME: <name> (otherwise write NAME: UNKNOWN)
+            2. On the next lines write ONLY a refined, natural human reply (1-3 short sentences) starting with: REPLY: <message>
+            """.trimIndent()
+        } else {
+            """
+            You are MONGA, a warm human sales/support assistant replying on $channel.
+            Contact: $contactName
+            Last ${visibleMessages.takeLast(15).size} messages:
+            $transcript
+
+            Write one refined, natural, human-sounding reply (1-3 short sentences). Do not invent pricing or promises not present in the chat. Output ONLY the reply text.
+            """.trimIndent()
+        }
 
         for (model in models) {
             val out = runCatching {
@@ -379,8 +408,8 @@ object MangoApiClient {
                         })
                     })
                     put("generationConfig", JSONObject().apply {
-                        put("temperature", 0.45)
-                        put("maxOutputTokens", 220)
+                        put("temperature", 0.4)
+                        put("maxOutputTokens", 260)
                     })
                 }
                 OutputStreamWriter(conn.outputStream).use { it.write(payload.toString()) }
@@ -398,9 +427,21 @@ object MangoApiClient {
                         sb.append(parts.optJSONObject(i)?.optString("text", "") ?: "")
                     }
                 }
-                sb.toString().trim().ifBlank { null }
+                val rawOut = sb.toString().trim()
+                if (rawOut.isBlank()) return@runCatching null
+
+                if (detectName && rawOut.contains("REPLY:", ignoreCase = true)) {
+                    val nameMatch = Regex("NAME:\\s*(.+)", RegexOption.IGNORE_CASE).find(rawOut)
+                    val extractedName = nameMatch?.groupValues?.getOrNull(1)?.trim()
+                        ?.takeIf { !it.equals("UNKNOWN", ignoreCase = true) && it.length in 2..40 }
+                        ?: ""
+                    val replyPart = rawOut.substringAfter("REPLY:", rawOut).trim()
+                    replyPart to extractedName
+                } else {
+                    rawOut to ""
+                }
             }.getOrNull()
-            if (!out.isNullOrBlank()) return out
+            if (out != null && out.first.isNotBlank()) return out
         }
         return null
     }
