@@ -245,7 +245,7 @@ class MainActivity : AppCompatActivity() {
             menu.add(0, 1, 0, "Contacts").setIcon(R.drawable.ic_nav_crm)
             menu.add(0, 2, 1, "Notes").setIcon(R.drawable.ic_nav_notes)
             menu.add(0, 3, 2, "Scrapper").setIcon(R.drawable.ic_nav_scrapper)
-            menu.add(0, 4, 3, "MONGA").setIcon(R.drawable.ic_nav_bot)
+            menu.add(0, 4, 3, "Monga").setIcon(R.drawable.ic_nav_bot)
             menu.add(0, 5, 4, "Settings").setIcon(R.drawable.ic_nav_settings)
 
             setOnItemSelectedListener { item ->
@@ -399,7 +399,7 @@ class MainActivity : AppCompatActivity() {
             1 -> "Contacts"
             2 -> "Notes"
             3 -> "Scrapper"
-            4 -> "MONGA Bot"
+            4 -> "Monga"
             5 -> "Settings"
             else -> "MangoLeads"
         }
@@ -422,27 +422,104 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showHamburgerMenu() {
-        val items = arrayOf(
-            "Web CRM (Full Workspace)",
-            "Contacts",
-            "Notes",
-            "Scrapper (WhatsApp Groups)",
-            "MONGA Bot",
-            "Settings & Google Sign-In"
-        )
-        AlertDialog.Builder(this)
-            .setTitle("MangoLeads Menu")
-            .setItems(items) { _, which ->
-                when (which) {
-                    0 -> showWebViewTab()
-                    1 -> bottomNav.selectedItemId = 1
-                    2 -> bottomNav.selectedItemId = 2
-                    3 -> bottomNav.selectedItemId = 3
-                    4 -> bottomNav.selectedItemId = 4
-                    5 -> bottomNav.selectedItemId = 5
+        val base = MangoBotState.getServerUrl(this).trimEnd('/')
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.WHITE)
+            setPadding(dp(18), dp(16), dp(18), dp(16))
+        }
+        lateinit var dialog: AlertDialog
+
+        // Brand Header (M + leaf logo + Mango People matching website sidebar)
+        val top = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, dp(12))
+        }
+        val logo = ImageView(this).apply { setImageResource(R.drawable.ic_mango_launcher) }
+        val brandTxt = TextView(this).apply {
+            text = "Mango People"
+            textSize = 16f
+            setTypeface(Typeface.DEFAULT_BOLD)
+            setTextColor(Color.parseColor("#1D1D1F"))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val close = TextView(this).apply {
+            text = "✕"
+            textSize = 15f
+            setTextColor(Color.parseColor("#86868B"))
+            setPadding(dp(8), dp(4), dp(4), dp(4))
+            setOnClickListener { dialog.dismiss() }
+        }
+        top.addView(logo, LinearLayout.LayoutParams(dp(28), dp(28)).apply { marginEnd = dp(10) })
+        top.addView(brandTxt)
+        top.addView(close)
+        container.addView(top)
+
+        fun sectionHeader(label: String) {
+            container.addView(TextView(this).apply {
+                text = label
+                textSize = 10f
+                setTypeface(Typeface.DEFAULT_BOLD)
+                setTextColor(Color.parseColor("#86868B"))
+                setPadding(dp(4), dp(8), 0, dp(6))
+            })
+        }
+
+        fun menuItem(title: String, iconRes: Int, highlight: Boolean = false, onClick: () -> Unit) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = GradientDrawable().apply {
+                    setColor(Color.parseColor(if (highlight) "#FFF7EB" else "#FFFFFF"))
+                    cornerRadius = dp(12).toFloat()
+                    if (highlight) setStroke(dp(1), Color.parseColor("#FFD699"))
+                }
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                setOnClickListener {
+                    dialog.dismiss()
+                    onClick()
                 }
             }
-            .show()
+            row.addView(ImageView(this).apply { setImageResource(iconRes) }, LinearLayout.LayoutParams(dp(18), dp(18)).apply { marginEnd = dp(12) })
+            row.addView(TextView(this).apply {
+                text = title
+                textSize = 14f
+                setTypeface(if (highlight) Typeface.DEFAULT_BOLD else Typeface.DEFAULT)
+                setTextColor(Color.parseColor("#1D1D1F"))
+            })
+            container.addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(4) })
+        }
+
+        sectionHeader("WORKSPACE")
+        menuItem("Mango Space", R.drawable.ic_mango_mark, webView.visibility == View.VISIBLE && (webView.url?.contains("section=mango-space") == true)) {
+            showWebViewTab()
+            webView.loadUrl("$base/workspace?section=mango-space")
+        }
+        menuItem("Notes & Docs", R.drawable.ic_nav_notes, notesFrame.visibility == View.VISIBLE) {
+            bottomNav.selectedItemId = 2
+        }
+        menuItem("CRM", R.drawable.ic_nav_crm, webView.visibility == View.VISIBLE && (webView.url?.contains("section=crm") == true)) {
+            showWebViewTab()
+            webView.loadUrl("$base/workspace?section=crm")
+        }
+        menuItem("Monga", R.drawable.ic_nav_bot, botContainer.visibility == View.VISIBLE) {
+            bottomNav.selectedItemId = 4
+        }
+
+        sectionHeader("MOBILE TOOLS")
+        menuItem("Contacts", R.drawable.ic_nav_crm, contactsFrame.visibility == View.VISIBLE) {
+            bottomNav.selectedItemId = 1
+        }
+        menuItem("Scrapper", R.drawable.ic_nav_scrapper, scrapperFrame.visibility == View.VISIBLE) {
+            bottomNav.selectedItemId = 3
+        }
+        menuItem("Settings", R.drawable.ic_nav_settings, settingsContainer.visibility == View.VISIBLE) {
+            bottomNav.selectedItemId = 5
+        }
+
+        dialog = AlertDialog.Builder(this).setView(container).create()
+        dialog.show()
     }
 
     private fun openFullPageNote(existing: MobileNote?) {
@@ -822,7 +899,7 @@ class MainActivity : AppCompatActivity() {
             setImageResource(R.drawable.ic_monga_mascot)
         }
         val header = TextView(this).apply {
-            text = "MONGA"
+            text = "Monga"
             textSize = 20f
             setTypeface(Typeface.DEFAULT_BOLD)
             setTextColor(Color.parseColor("#1D1D1F"))
@@ -830,7 +907,7 @@ class MainActivity : AppCompatActivity() {
         headerRow.addView(mascotView, LinearLayout.LayoutParams(dp(34), dp(34)).apply { marginEnd = dp(8) })
         headerRow.addView(header)
         val sub = TextView(this).apply {
-            text = "Reads only your open WhatsApp/IG chat (10-15 msgs), detects unsaved names, and drafts replies."
+            text = "Reads your open WhatsApp/IG chat (last 10-15 messages), detects unsaved names, and drafts replies to the other person."
             textSize = 12f
             setTextColor(Color.parseColor("#86868B"))
             setPadding(0, dp(4), 0, dp(14))
@@ -844,7 +921,7 @@ class MainActivity : AppCompatActivity() {
 
         @SuppressLint("UseSwitchCompatOrMaterialCode")
         val masterSwitch = Switch(this).apply {
-            text = "Floating Bot Bubble"
+            text = "Floating Monga Bubble"
             isChecked = MangoBotState.isBotEnabled(this@MainActivity)
             textSize = 15f
             setTextColor(Color.parseColor("#1D1D1F"))
@@ -906,14 +983,14 @@ class MainActivity : AppCompatActivity() {
         }
 
         val launchBubbleBtn = Button(this).apply {
-            text = "Launch MONGA Bubble"
+            text = "Launch Monga"
             textSize = 12f
             setBackgroundColor(Color.parseColor("#FF9F0A"))
             setTextColor(Color.WHITE)
             setOnClickListener { startBubbleIfPermitted() }
         }
         val pinWidgetBtn = Button(this).apply {
-            text = "Add MONGA Quick Widget to Home"
+            text = "Add Monga Quick Widget to Home"
             textSize = 12f
             setOnClickListener {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -922,10 +999,10 @@ class MainActivity : AppCompatActivity() {
                     if (awm != null && awm.isRequestPinAppWidgetSupported) {
                         awm.requestPinAppWidget(provider, null, null)
                     } else {
-                        Toast.makeText(this@MainActivity, "Long-press Home screen -> Widgets -> MONGA", Toast.LENGTH_LONG).show()
+                        Toast.makeText(this@MainActivity, "Long-press Home screen -> Widgets -> Monga", Toast.LENGTH_LONG).show()
                     }
                 } else {
-                    Toast.makeText(this@MainActivity, "Long-press Home screen -> Widgets -> MONGA", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this@MainActivity, "Long-press Home screen -> Widgets -> Monga", Toast.LENGTH_LONG).show()
                 }
             }
         }

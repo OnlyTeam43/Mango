@@ -50,7 +50,7 @@ class MangoBubbleService : Service() {
             } else {
                 badgeText?.visibility = View.GONE
             }
-            titleText?.text = "⋮⋮ MONGA · ${snap.contactName}"
+            titleText?.text = "⋮⋮ Monga · ${snap.contactName}"
             metaText?.text = if (snap.aiScore > 0) {
                 "Score ${snap.aiScore}/100 · ${snap.sentiment} · ${snap.statusText}"
             } else {
@@ -113,7 +113,7 @@ class MangoBubbleService : Service() {
         }
         val notif = NotificationCompat.Builder(this, channelId)
             .setSmallIcon(R.drawable.ic_mango_mark)
-            .setContentTitle("MONGA Bot Active")
+            .setContentTitle("Monga Active")
             .setContentText("Reading open WhatsApp/IG chat (10-15 msgs) for reply review")
             .setOngoing(true)
             .build()
@@ -264,7 +264,7 @@ class MangoBubbleService : Service() {
             setImageResource(R.drawable.ic_monga_mascot)
         }
         val title = TextView(this).apply {
-            text = "⋮⋮ MONGA · ${MangoBotState.snapshot.contactName}"
+            text = "⋮⋮ Monga · ${MangoBotState.snapshot.contactName}"
             textSize = 13f
             setTextColor(Color.parseColor("#1D1D1F"))
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)

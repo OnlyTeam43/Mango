@@ -326,7 +326,7 @@ export function CrmInboxAgentTab({
           <div className="divide-y divide-[var(--border-subtle)]">
             {filteredContacts.length === 0 && (
               <div className="px-4 py-8 text-center text-xs text-[var(--text-secondary)]">
-                No conversations yet. Add a lead in Contacts or open WhatsApp/IG with the Bot enabled.
+                No conversations yet. Add a lead in Contacts or open WhatsApp/IG with Monga enabled.
               </div>
             )}
             {filteredContacts.map((c) => {

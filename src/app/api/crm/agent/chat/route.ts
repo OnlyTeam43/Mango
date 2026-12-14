@@ -4,6 +4,8 @@ import { runMainAgentCommand } from "@/lib/crm/agents/mainAgent";
 import { cloneStarterCrmState } from "@/lib/crm/seedData";
 import type { CrmChannelSource, CrmPlatformState, CrmRole } from "@/types/crmPlatform";
 
+export const maxDuration = 30;
+
 export async function POST(req: Request) {
   try {
     const body = (await req.json()) as {

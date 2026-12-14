@@ -24,7 +24,7 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="MONGA"
+            android:text="Monga"
             android:textColor="#1D1D1F"
             android:textSize="15sp"
             android:textStyle="bold" />
@@ -32,7 +32,7 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Tap to launch Quick Bot"
+            android:text="Tap to quick launch Monga"
             android:textColor="#86868B"
             android:textSize="11sp" />
     </LinearLayout>

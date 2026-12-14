@@ -34,7 +34,7 @@ class QuickBotLauncherActivity : Activity() {
         } else {
             startService(serviceIntent)
         }
-        Toast.makeText(this, "MONGA Bot launched!", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "Monga launched!", Toast.LENGTH_SHORT).show()
         finish()
     }
 }

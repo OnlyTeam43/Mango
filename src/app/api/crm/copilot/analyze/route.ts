@@ -11,6 +11,8 @@ import { cloneStarterCrmState } from "@/lib/crm/seedData";
 import { generateId } from "@/lib/utils";
 import { CrmChannelSourceSchema } from "@/types/crmPlatform";
 
+export const maxDuration = 30;
+
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "POST, OPTIONS",

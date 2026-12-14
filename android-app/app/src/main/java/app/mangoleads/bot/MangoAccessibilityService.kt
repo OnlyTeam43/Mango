@@ -355,8 +355,26 @@ class MangoAccessibilityService : AccessibilityService() {
     private data class PositionedText(
         val text: String,
         val rect: Rect,
-        val viewId: String
+        val viewId: String,
+        val hasTick: Boolean
     )
+
+    private fun hasOutgoingTickInRow(node: AccessibilityNodeInfo?): Boolean {
+        var row = node?.parent
+        for (depth in 0 until 2) {
+            if (row == null) break
+            for (i in 0 until row.childCount) {
+                val c = row.getChild(i) ?: continue
+                val cid = c.viewIdResourceName.orEmpty().lowercase()
+                val desc = c.contentDescription?.toString().orEmpty().lowercase()
+                if (cid.contains("status") || desc == "sent" || desc == "delivered" || desc == "read") {
+                    return true
+                }
+            }
+            row = row.parent
+        }
+        return false
+    }
 
     private fun extractChatFromTree(root: AccessibilityNodeInfo, pkg: String): ExtractedChat? {
         // Strict open-chat guard: only read when an actual chat composer input is open on screen!
@@ -389,11 +407,11 @@ class MangoAccessibilityService : AccessibilityService() {
                     } else if ((pkg.startsWith("com.whatsapp") && id.contains("message_text")) ||
                         (pkg == "com.instagram.android" && id.contains("thread_item"))
                     ) {
-                        explicitMessages.add(PositionedText(txt, rect, id))
+                        explicitMessages.add(PositionedText(txt, rect, id, hasOutgoingTickInRow(node)))
                     } else if (rect.top < (screenHeight * 0.16).toInt() && rect.bottom < composerRect.top) {
-                        toolbarCandidates.add(PositionedText(txt, rect, id))
+                        toolbarCandidates.add(PositionedText(txt, rect, id, false))
                     } else if (rect.top >= (screenHeight * 0.11).toInt() && rect.bottom <= composerRect.top) {
-                        bodyCandidates.add(PositionedText(txt, rect, id))
+                        bodyCandidates.add(PositionedText(txt, rect, id, hasOutgoingTickInRow(node)))
                     }
                 }
             }
@@ -434,7 +452,11 @@ class MangoAccessibilityService : AccessibilityService() {
             }
             .takeLast(15)
             .map { pt ->
-                val sender = if (pt.rect.centerX() > (screenWidth * 0.52).toInt()) "me" else "lead"
+                val leftGap = pt.rect.left.coerceAtLeast(0)
+                val rightGap = (screenWidth - pt.rect.right).coerceAtLeast(0)
+                val isMyOutgoing = pt.hasTick ||
+                    (rightGap < (leftGap * 0.78).toInt() && leftGap > (screenWidth * 0.14).toInt())
+                val sender = if (isMyOutgoing) "me" else "lead"
                 ChatScreenMessage(sender = sender, text = pt.text)
             }
 

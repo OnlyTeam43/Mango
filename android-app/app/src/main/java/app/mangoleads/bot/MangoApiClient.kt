@@ -9,9 +9,12 @@ import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 object MangoApiClient {
-    private val executor = Executors.newSingleThreadExecutor()
+    private val executor = Executors.newCachedThreadPool()
+    private val analyzeSeq = AtomicLong(0)
 
     private fun mapTagToSource(tag: String): String = when {
         tag.contains("WhatsApp", ignoreCase = true) -> "whatsapp"
@@ -192,6 +195,8 @@ object MangoApiClient {
         val geminiKey = MangoBotState.getGeminiApiKey(context)
         val unread = MangoBotState.snapshot.unreadCount
         val recentMsgs = visibleMessages.takeLast(15)
+        val reqId = analyzeSeq.incrementAndGet()
+        val directSucceeded = AtomicBoolean(false)
 
         MangoBotState.updateSnapshot {
             it.copy(
@@ -202,8 +207,25 @@ object MangoApiClient {
                 suggestedName = suggestedName,
                 channel = channel,
                 messageCount = recentMsgs.size,
-                statusText = "Reading ${recentMsgs.size} msgs & drafting..."
+                statusText = "Monga reading ${recentMsgs.size} msgs..."
             )
+        }
+
+        // Fast direct Gemini path (~1s) when Gemini API key is configured on phone
+        if (geminiKey.isNotBlank()) {
+            executor.execute {
+                val direct = callGeminiDirect(geminiKey, contactName, channel, recentMsgs, isUnsavedNumber)
+                if (direct != null && analyzeSeq.get() == reqId) {
+                    directSucceeded.set(true)
+                    MangoBotState.updateSnapshot { snap ->
+                        snap.copy(
+                            draftedReply = direct.first,
+                            suggestedName = snap.suggestedName.ifBlank { direct.second },
+                            statusText = "Monga ready (${recentMsgs.size} msgs)"
+                        )
+                    }
+                }
+            }
         }
 
         executor.execute {
@@ -211,8 +233,8 @@ object MangoApiClient {
                 val url = URL("$serverUrl/api/crm/copilot/analyze")
                 val conn = (url.openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"
-                    connectTimeout = 10000
-                    readTimeout = 15000
+                    connectTimeout = 15000
+                    readTimeout = 25000
                     doOutput = true
                     setRequestProperty("Content-Type", "application/json")
                     if (token.isNotBlank()) setRequestProperty("Authorization", "Bearer $token")
@@ -244,6 +266,8 @@ object MangoApiClient {
                 val stream = if (code in 200..299) conn.inputStream else conn.errorStream
                 val text = BufferedReader(InputStreamReader(stream)).use { it.readText() }
 
+                if (analyzeSeq.get() != reqId) return@execute
+
                 var finalDraft = ""
                 var finalAiScore = 0
                 var finalSentiment = "neutral"
@@ -254,7 +278,7 @@ object MangoApiClient {
                 var finalDealPrice = ""
                 var finalPhone = phone ?: ""
                 var finalIg = instagramHandle ?: ""
-                var statusMsg = "Draft Ready"
+                var statusMsg = "Monga ready"
 
                 if (code in 200..299) {
                     val json = JSONObject(text)
@@ -262,41 +286,17 @@ object MangoApiClient {
                     finalAiScore = contact?.optInt("aiScore", 0) ?: 0
                     finalSentiment = contact?.optString("sentiment", "neutral") ?: "neutral"
                     finalDraft = json.optString("draftedReply", "")
-                    val providerUsed = json.optString("providerUsed", "")
                     finalPersisted = json.optBoolean("persistedToCloud", false)
                     finalSummary = contact?.optString("summary", "").orEmpty().ifBlank { finalSummary }
                     finalContactId = contact?.optString("id")?.ifBlank { finalContactId } ?: finalContactId
                     finalDealPrice = contact?.optString("approxDealPrice", "")?.takeIf { it != "0" } ?: ""
                     finalPhone = finalPhone.ifBlank { contact?.optString("phone") ?: "" }
                     finalIg = finalIg.ifBlank { contact?.optString("instagramHandle") ?: "" }
-                    statusMsg = if (finalPersisted) "Synced (${recentMsgs.size} msgs)" else "Ready (${recentMsgs.size} msgs)"
-
-                    if (geminiKey.isNotBlank() && (finalDraft.isBlank() || providerUsed.contains("sandbox"))) {
-                        val direct = callGeminiDirect(geminiKey, contactName, channel, recentMsgs, isUnsavedNumber)
-                        if (direct != null) {
-                            finalDraft = direct.first
-                            if (finalSuggested.isBlank() && direct.second.isNotBlank()) {
-                                finalSuggested = direct.second
-                            }
-                            statusMsg = "MONGA Gemini Ready (${recentMsgs.size} msgs)"
-                        }
-                    }
-                } else if (geminiKey.isNotBlank()) {
-                    val direct = callGeminiDirect(geminiKey, contactName, channel, recentMsgs, isUnsavedNumber)
-                    if (direct != null) {
-                        finalDraft = direct.first
-                        if (finalSuggested.isBlank() && direct.second.isNotBlank()) {
-                            finalSuggested = direct.second
-                        }
-                        statusMsg = "MONGA Gemini Ready (${recentMsgs.size} msgs)"
-                    } else {
-                        statusMsg = "Sync HTTP $code"
-                    }
+                    statusMsg = if (finalPersisted) "Synced (${recentMsgs.size} msgs)" else "Monga ready (${recentMsgs.size} msgs)"
                 } else {
-                    statusMsg = "Sync HTTP $code"
+                    statusMsg = if (directSucceeded.get()) "Monga ready (${recentMsgs.size} msgs)" else "Sync HTTP $code"
                 }
 
-                // Only auto-upsert contacts that already have a saved name; unsaved numbers wait for 1-click Save on MONGA card
                 if (!isUnsavedNumber) {
                     MangoBotState.upsertContact(
                         context,
@@ -312,43 +312,39 @@ object MangoApiClient {
                     )
                 }
 
-                MangoBotState.updateSnapshot {
-                    it.copy(
+                MangoBotState.updateSnapshot { snap ->
+                    val chosenDraft = when {
+                        directSucceeded.get() && snap.draftedReply.isNotBlank() -> snap.draftedReply
+                        finalDraft.isNotBlank() -> finalDraft
+                        else -> snap.draftedReply
+                    }
+                    snap.copy(
                         contactName = contactName,
                         phone = finalPhone,
                         instagramHandle = finalIg,
                         isUnsavedNumber = isUnsavedNumber,
-                        suggestedName = finalSuggested,
+                        suggestedName = snap.suggestedName.ifBlank { finalSuggested },
                         channel = channel,
                         messageCount = recentMsgs.size,
                         aiScore = finalAiScore,
                         sentiment = finalSentiment,
-                        draftedReply = finalDraft,
+                        draftedReply = chosenDraft,
                         persistedToCloud = finalPersisted,
                         statusText = statusMsg
                     )
                 }
             } catch (e: Exception) {
-                val direct = if (geminiKey.isNotBlank()) {
-                    callGeminiDirect(geminiKey, contactName, channel, recentMsgs, isUnsavedNumber)
-                } else null
-                if (direct != null) {
+                if (analyzeSeq.get() != reqId) return@execute
+                // Never overwrite a working direct Gemini draft with a server timeout error
+                if (!directSucceeded.get()) {
                     MangoBotState.updateSnapshot {
                         it.copy(
-                            contactName = contactName,
-                            phone = phone ?: "",
-                            instagramHandle = instagramHandle ?: "",
-                            isUnsavedNumber = isUnsavedNumber,
-                            suggestedName = suggestedName.ifBlank { direct.second },
-                            channel = channel,
-                            messageCount = recentMsgs.size,
-                            draftedReply = direct.first,
-                            statusText = "MONGA Gemini Ready (${recentMsgs.size} msgs)"
+                            statusText = if (geminiKey.isBlank()) {
+                                "Add Gemini Key in Settings (${e.message ?: "timeout"})"
+                            } else {
+                                "Network slow (${e.message ?: "retry"})"
+                            }
                         )
-                    }
-                } else {
-                    MangoBotState.updateSnapshot {
-                        it.copy(statusText = "Offline: ${e.message ?: "check network"}")
                     }
                 }
             }
@@ -364,27 +360,28 @@ object MangoApiClient {
     ): Pair<String, String>? {
         val models = listOf("gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3-flash-preview")
         val transcript = visibleMessages.takeLast(15).joinToString("\n") {
-            val who = if (it.sender == "me") "Me" else "Lead"
+            val who = if (it.sender == "me") "Me (Account Owner)" else "Them ($contactName)"
             "$who: ${it.text}"
         }
         val prompt = if (detectName) {
             """
-            You are MONGA, a warm human sales/support assistant replying on $channel.
-            Opened chat header: $contactName
+            You are Monga, drafting an outgoing reply FOR ME (the account owner / "Me") TO send to $contactName on $channel.
+            CRITICAL RULE: Always speak from MY side answering $contactName ("Them"). NEVER speak as $contactName or from the customer's perspective.
+            Chat header: $contactName
             Last ${visibleMessages.takeLast(15).size} messages:
             $transcript
 
-            1. If the lead's real name appears in the messages, write it on line 1 as: NAME: <name> (otherwise write NAME: UNKNOWN)
-            2. On the next lines write ONLY a refined, natural human reply (1-3 short sentences) starting with: REPLY: <message>
+            1. If $contactName mentioned their own name in the chat, write on line 1: NAME: <name> (otherwise write NAME: UNKNOWN)
+            2. Then write ONLY the next outgoing reply from Me to $contactName (1-3 short natural sentences) starting with: REPLY: <message>
             """.trimIndent()
         } else {
             """
-            You are MONGA, a warm human sales/support assistant replying on $channel.
-            Contact: $contactName
+            You are Monga, drafting an outgoing reply FOR ME (the account owner / "Me") TO send to $contactName on $channel.
+            CRITICAL RULE: Always speak from MY side answering $contactName ("Them"). NEVER speak as $contactName or from the customer's perspective.
             Last ${visibleMessages.takeLast(15).size} messages:
             $transcript
 
-            Write one refined, natural, human-sounding reply (1-3 short sentences). Do not invent pricing or promises not present in the chat. Output ONLY the reply text.
+            Write ONLY the next outgoing reply from Me to $contactName (1-3 short natural sentences). Do not invent pricing or promises not in the chat.
             """.trimIndent()
         }
 
@@ -393,8 +390,8 @@ object MangoApiClient {
                 val url = URL("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=${java.net.URLEncoder.encode(apiKey.trim(), "UTF-8")}")
                 val conn = (url.openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"
-                    connectTimeout = 10000
-                    readTimeout = 15000
+                    connectTimeout = 15000
+                    readTimeout = 20000
                     doOutput = true
                     setRequestProperty("Content-Type", "application/json")
                 }

@@ -26,7 +26,7 @@ class VoiceInputActivity : Activity() {
                 RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
             )
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault())
-            putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak reply for MangoLeads Bot...")
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak reply for Monga...")
         }
         try {
             @Suppress("DEPRECATION")

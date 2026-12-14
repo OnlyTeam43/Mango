@@ -182,7 +182,7 @@ export function WorkspaceSidebar({
               }`}
               aria-hidden="true"
             />
-            <span>Bot</span>
+            <span>Monga</span>
           </button>
 
           {/* Pro Pages: visible directly when subscribed; hidden/locked behind ₹199 Pro upgrade when free */}

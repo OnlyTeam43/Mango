@@ -644,7 +644,7 @@ export function WorkspaceClient() {
       : activeSection === "crm"
       ? "CRM"
       : activeSection === "bot"
-      ? "Bot"
+      ? "Monga"
       : activeSection === "directory"
       ? "Directory"
       : activeSection === "notes"
@@ -912,11 +912,11 @@ export function WorkspaceClient() {
           onClick={() =>
             setManualSection(activeSection === "bot" ? "crm" : "bot")
           }
-          title="MangoLeads Bot Copilot"
+          title="Monga"
           className="fixed right-5 bottom-5 z-40 inline-flex h-12 items-center gap-2 rounded-full bg-gradient-to-r from-[#FF9F0A] via-[#FF6B4A] to-[#FF375F] px-4 text-xs font-semibold text-white shadow-[0_12px_28px_-8px_rgba(255,107,74,0.65)] transition hover:scale-105"
         >
           <Bot className="h-4 w-4" aria-hidden="true" />
-          <span>Bot</span>
+          <span>Monga</span>
         </button>
       )}
     </div>

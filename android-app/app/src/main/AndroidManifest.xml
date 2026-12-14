@@ -59,7 +59,7 @@
         <receiver
             android:name=".MongaWidgetProvider"
             android:exported="true"
-            android:label="MONGA Quick Bot">
+            android:label="Monga Quick Launch">
             <intent-filter>
                 <action android:name="android.app.widget.action.APPWIDGET_UPDATE" />
             </intent-filter>

@@ -127,7 +127,7 @@ export function CrmBotView({
           </span>
           <div>
             <h2 className="text-sm font-semibold text-[var(--text-primary)]">
-              MangoLeads Bot Copilot
+              Monga Assistant
             </h2>
             <p className="text-xs text-[var(--text-secondary)]">
               Reads open WhatsApp / Instagram chats, syncs contacts to Website CRM, and drafts Brand-Memory replies for your review.
@@ -145,7 +145,7 @@ export function CrmBotView({
           }`}
         >
           <span className="h-2 w-2 rounded-full bg-current" />
-          <span>{botBubbleEnabled ? "Floating Bot: ON" : "Floating Bot: OFF"}</span>
+          <span>{botBubbleEnabled ? "Floating Monga: ON" : "Floating Monga: OFF"}</span>
         </button>
       </div>
 
@@ -163,7 +163,7 @@ export function CrmBotView({
               disabled={tokenBusy}
               className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#FF9F0A] px-3 text-xs font-semibold text-white disabled:opacity-50"
             >
-              {tokenBusy ? "Generating..." : "Create Bot Key"}
+              {tokenBusy ? "Generating..." : "Create Monga Key"}
             </button>
           </div>
 
@@ -215,7 +215,7 @@ export function CrmBotView({
               <div className="flex items-center justify-between gap-2">
                 <p className="flex items-center gap-1.5 font-semibold text-[var(--text-primary)]">
                   <Smartphone className="h-3.5 w-3.5 text-[#FF9F0A]" />
-                  Android Floating Bot
+                  Android Monga
                 </p>
                 <a
                   href="/downloads/mangoleads-bot.apk"
@@ -232,7 +232,7 @@ export function CrmBotView({
             <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3 text-xs">
               <p className="flex items-center gap-1.5 font-semibold text-[var(--text-primary)]">
                 <Monitor className="h-3.5 w-3.5 text-[#FF9F0A]" />
-                Chrome Extension Bot
+                Chrome Extension Monga
               </p>
               <p className="mt-1 text-[11px] text-[var(--text-secondary)]">
                 Folder: <code>chrome-extension/</code> · WhatsApp Web &amp; Instagram Web Bubble.
@@ -248,7 +248,7 @@ export function CrmBotView({
         >
           <p className="flex items-center gap-2 text-xs font-semibold text-[var(--text-primary)]">
             <Sparkles className="h-4 w-4 text-[#FF9F0A]" aria-hidden="true" />
-            2. Test Bot Screen Analysis &amp; Draft
+            2. Test Monga Screen Analysis &amp; Draft
           </p>
 
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">

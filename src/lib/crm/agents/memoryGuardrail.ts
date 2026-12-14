@@ -273,15 +273,17 @@ export async function generateGroundedHumanReply(params: {
   });
 
   const recentTranscript = params.contact.messages
-    .slice(-6)
-    .map((m) => `${m.sender.toUpperCase()}: ${m.text}`)
+    .slice(-15)
+    .map((m) =>
+      `${m.sender === "lead" ? `${params.contact.name} (THEM)` : "MY TEAM (US)"}: ${m.text}`
+    )
     .join("\n");
 
   const userPrompt = [
     `Channel: ${channel}`,
     recentTranscript ? `Recent conversation:\n${recentTranscript}` : "",
     params.instruction ? `Goal/Instruction: ${params.instruction}` : "",
-    "Draft the next single reply as a human team member.",
+    `CRITICAL PERSPECTIVE: Draft the NEXT outgoing reply FROM MY TEAM (US) TO ${params.contact.name} (THEM). Respond to what ${params.contact.name} just said from OUR side — never roleplay as ${params.contact.name}.`,
   ]
     .filter(Boolean)
     .join("\n\n");
