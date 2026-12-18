@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="app_name">MangoLeads</string>
-    <string name="accessibility_service_desc">Reads only your open WhatsApp or Instagram chat (last 10-15 messages), extracts WhatsApp Group Info numbers, and drafts replies for review.</string>
-    <string name="monga_widget_desc">Quick-launch MONGA floating WhatsApp &amp; Instagram AI assistant</string>
-</resources>

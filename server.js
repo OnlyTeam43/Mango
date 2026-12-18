@@ -1,0 +1,799 @@
+import express from "express";
+import { DatabaseSync } from "node:sqlite";
+import {
+  randomUUID as id,
+  randomBytes,
+  scryptSync,
+  timingSafeEqual,
+  createHash,
+} from "node:crypto";
+import { mkdirSync } from "node:fs";
+import {
+  stages,
+  sources,
+  closed,
+  today,
+  phone,
+  batch,
+  matches,
+} from "./src/core.js";
+mkdirSync("data", { recursive: true });
+const db = new DatabaseSync(process.env.DB_PATH || "data/mango.sqlite");
+db.exec(`
+PRAGMA journal_mode=WAL;
+CREATE TABLE IF NOT EXISTS accounts(id TEXT PRIMARY KEY,email TEXT UNIQUE,pass TEXT,salt TEXT);
+CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY,account TEXT,workspace TEXT,expires INTEGER);
+CREATE TABLE IF NOT EXISTS workspaces(id TEXT PRIMARY KEY,owner TEXT,name TEXT,demo INTEGER,delay INTEGER DEFAULT 24);
+CREATE TABLE IF NOT EXISTS contacts(id TEXT PRIMARY KEY,w TEXT,name TEXT,phone TEXT,city TEXT,audience TEXT,consent INTEGER,stage TEXT,source TEXT,amount INTEGER,created TEXT,updated TEXT,version INTEGER DEFAULT 1, UNIQUE(w,phone));
+CREATE TABLE IF NOT EXISTS events(id TEXT PRIMARY KEY,w TEXT,c TEXT,kind TEXT,body TEXT,at TEXT);
+CREATE TABLE IF NOT EXISTS tasks(id TEXT PRIMARY KEY,w TEXT,c TEXT,title TEXT,due TEXT,status TEXT,auto INTEGER);
+CREATE TABLE IF NOT EXISTS groups(id TEXT PRIMARY KEY,w TEXT,name TEXT,city TEXT,audience TEXT,url TEXT,count INTEGER);
+CREATE TABLE IF NOT EXISTS invites(w TEXT,g TEXT,c TEXT,status TEXT, PRIMARY KEY(w,g,c));
+CREATE TABLE IF NOT EXISTS receipts(w TEXT,ref TEXT,contact TEXT, PRIMARY KEY(w,ref));
+CREATE INDEX IF NOT EXISTS event_contact ON events(w,c);
+CREATE INDEX IF NOT EXISTS task_contact ON tasks(w,c);
+`);
+const app = express(),
+  sql = (s) => db.prepare(s),
+  one = (s, ...p) => sql(s).get(...p),
+  run = (s, ...p) => sql(s).run(...p),
+  all = (s, ...p) => sql(s).all(...p);
+const now = () => new Date().toISOString(),
+  key = (s) => createHash("sha256").update(s).digest("hex");
+function check(ok, msg = "Check required fields.", code = 400) {
+  if (!ok) throw Object.assign(Error(msg), { code });
+}
+function clean(v, n = 120) {
+  return String(v ?? "")
+    .trim()
+    .slice(0, n);
+}
+function transaction(fn) {
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    const out = fn();
+    db.exec("COMMIT");
+    return out;
+  } catch (e) {
+    db.exec("ROLLBACK");
+    throw e;
+  }
+}
+function log(w, c, kind, body, at = now()) {
+  run("INSERT INTO events VALUES(?,?,?,?,?,?)", id(), w, c, kind, body, at);
+}
+function task(w, c, title, due, automatic = 0) {
+  check(title && Number.isFinite(Date.parse(due)), "Enter the task and time.");
+  run(
+    "INSERT INTO tasks VALUES(?,?,?,?,?,'Open',?)",
+    id(),
+    w,
+    c,
+    title,
+    new Date(due).toISOString(),
+    automatic,
+  );
+}
+function next(w, c, stage, hours) {
+  run(
+    "UPDATE tasks SET status='Cancelled' WHERE w=? AND c=? AND status='Open' AND (auto=1 OR ?=1)",
+    w,
+    c,
+    +closed(stage),
+  );
+  if (!closed(stage))
+    task(
+      w,
+      c,
+      [
+        "Make first contact",
+        "Confirm requirements",
+        "Arrange a visit",
+        "Check visit outcome",
+        "Follow up on offer",
+      ][stages.indexOf(stage)],
+      new Date(Date.now() + hours * 3600000).toISOString(),
+      1,
+    );
+}
+function fields(p) {
+  const name = clean(p.name),
+    mobile = phone(p.phone),
+    amount = Number(p.amount || 0);
+  check(name, "Add a name.");
+  check(!p.phone || mobile, "Use a 10-digit Indian mobile number.");
+  check(
+    Number.isSafeInteger(amount) && amount >= 0 && amount < 1e12,
+    "Enter a valid amount.",
+  );
+  return [
+    name,
+    mobile || null,
+    clean(p.city),
+    p.audience === "Owner" ? "Owner" : "Customer",
+    p.consent === true || p.consent === 1 ? 1 : 0,
+    amount,
+  ];
+}
+function add(w, p, stage = "New", at = now(), schedule = true) {
+  const c = id(),
+    [name, mobile, city, audience, consent, amount] = fields(p);
+  check(
+    !mobile ||
+      !one("SELECT 1 FROM contacts WHERE w=? AND phone=?", w.id, mobile),
+    "This number is already in Contacts.",
+  );
+  run(
+    "INSERT INTO contacts VALUES(?,?,?,?,?,?,?,?,?,?,?,?,1)",
+    c,
+    w.id,
+    name,
+    mobile,
+    city,
+    audience,
+    consent,
+    stage,
+    sources.includes(p.source) ? p.source : "Phone",
+    amount,
+    at,
+    at,
+  );
+  log(
+    w.id,
+    c,
+    "Activity",
+    stage ? "Lead created · " + stage : "Contact imported",
+    at,
+  );
+  if (consent)
+    log(w.id, c, "Consent", "WhatsApp invitation permission recorded", at);
+  if (clean(p.note)) log(w.id, c, "Note", clean(p.note, 4000), at);
+  if (schedule && stage) next(w.id, c, stage, w.delay);
+  return c;
+}
+function workspace(owner, name, demo = false) {
+  check(clean(name), "Enter a workspace name.");
+  const w = { id: id(), delay: 24 };
+  run(
+    "INSERT INTO workspaces VALUES(?,?,?,?,?)",
+    w.id,
+    owner,
+    clean(name),
+    +demo,
+    w.delay,
+  );
+  if (demo) {
+    const first = [
+      "Aarav",
+      "Priya",
+      "Rohan",
+      "Ananya",
+      "Kabir",
+      "Sneha",
+      "Neha",
+      "Dev",
+      "Manish",
+      "Tara",
+      "Arjun",
+      "Aditi",
+      "Farhan",
+      "Nisha",
+      "Akash",
+      "Reema",
+      "Yash",
+      "Divya",
+      "Ajay",
+      "Vijay",
+    ];
+    const last = [
+      "Sharma",
+      "Patel",
+      "Khan",
+      "Gupta",
+      "Singh",
+      "Jain",
+      "Verma",
+      "Mishra",
+      "Rao",
+      "Roy",
+      "Soni",
+    ];
+    const counts = [
+      5, 3, 6, 7, 4, 5, 4, 6, 2, 3, 6, 4, 7, 5, 3, 6, 4, 8, 7, 10, 6, 9, 12, 8,
+      13, 11, 16, 14,
+    ];
+    const names = [
+      "Aarav Sharma",
+      "Priya Patel",
+      "Rohan Verma",
+      "Ananya Singh",
+      "Kabir Jain",
+    ];
+    let i = 0;
+    for (let d = 0; d < 28; d++)
+      for (let k = 0; k < counts[27 - d]; k++, i++) {
+        const name = names[i] || first[i % 20] + " " + last[Math.floor(i / 20)];
+        const stage = stages[[0, 1, 2, 3, 4, 5, 1, 6, 5, 2, 3, 1, 0][i % 13]];
+        const at = new Date(
+          Math.min(
+            Date.now() - i * 1000,
+            +new Date(
+              today(-d) +
+                "T" +
+                String(17 - k).padStart(2, "0") +
+                ":00:00+05:30",
+            ),
+          ),
+        ).toISOString();
+        const c = add(
+          w,
+          {
+            name,
+            city: i % 3 ? "Bhopal" : "Sehore",
+            source: sources[[0, 1, 2, 0, 3, 1, 0, 4, 2, 1, 0, 3][i % 12]],
+            amount: 5000 + ((i * 1350) % 45000),
+            audience: i % 5 ? "Customer" : "Owner",
+          },
+          stage,
+          at,
+          false,
+        );
+        if (i < 5) {
+          task(
+            w.id,
+            c,
+            [
+              "Call about available rooms",
+              "Confirm the property visit",
+              "Send rental options",
+              "Check visit feedback",
+              "Discuss the final offer",
+            ][i],
+            today(i === 4 ? 1 : 0) +
+              "T" +
+              ["10:00", "11:30", "14:00", "16:30", "10:15"][i] +
+              ":00+05:30",
+            1,
+          );
+          log(
+            w.id,
+            c,
+            "Note",
+            [
+              "Two vacant rooms near Sehore College.",
+              "Prefers a visit after work.",
+              "Looking near MP Nagar, budget ₹12,000.",
+              "Visited a furnished studio.",
+              "Ready to discuss the deposit.",
+            ][i],
+            at,
+          );
+        }
+      }
+  }
+  return w.id;
+}
+const rates = new Map();
+app.use("/api", express.json({ limit: "8mb" }), (req, res, next) => {
+  res.set("Cache-Control", "no-store");
+  if (req.method === "POST")
+    check(
+      req.is("application/json") &&
+        req.headers["sec-fetch-site"] !== "cross-site",
+      "Use the Mango app.",
+      403,
+    );
+  const token =
+    req.headers.cookie?.match(/(?:^|; *)mango=([a-f0-9]+)/)?.[1] || "";
+  req.session = one(
+    "SELECT * FROM sessions WHERE token=? AND expires>?",
+    key(token),
+    Date.now(),
+  );
+  next();
+});
+function requireUser(req) {
+  check(req.session, "Please sign in again.", 401);
+  const w = one(
+    "SELECT * FROM workspaces WHERE owner=? AND id=?",
+    req.session.account,
+    req.session.workspace,
+  );
+  check(w, "Workspace unavailable.", 403);
+  return w;
+}
+app.post("/api/access", (req, res) => {
+  const { action, password = "", name } = req.body,
+    email = clean(req.body.email, 200).toLowerCase();
+  if (action === "logout") {
+    if (req.session)
+      run("DELETE FROM sessions WHERE token=?", req.session.token);
+    res.clearCookie("mango");
+    return res.json({});
+  }
+  const bucket = Math.floor(Date.now() / 60000),
+    limit = rates.get(bucket) || 0;
+  check(limit < 40, "Please retry in a minute.", 429);
+  rates.set(bucket, limit + 1);
+  rates.delete(bucket - 1);
+  const token = randomBytes(32).toString("hex");
+  transaction(() => {
+    let owner = id(),
+      wid;
+    if (action === "demo") wid = workspace(owner, "Mango Realty", true);
+    else {
+      check(
+        email.includes("@") && password.length >= 10 && password.length <= 256,
+        "Use your email and a password of 10–256 characters.",
+      );
+      if (action === "register") {
+        check(
+          !one("SELECT 1 FROM accounts WHERE email=?", email),
+          "Email registered. Sign in instead.",
+        );
+        const salt = id();
+        run(
+          "INSERT INTO accounts VALUES(?,?,?,?)",
+          owner,
+          email,
+          scryptSync(password, salt, 64).toString("hex"),
+          salt,
+        );
+        wid = workspace(owner, name);
+      } else {
+        const user = one("SELECT * FROM accounts WHERE email=?", email);
+        check(
+          user &&
+            timingSafeEqual(
+              Buffer.from(user.pass, "hex"),
+              scryptSync(password, user.salt, 64),
+            ),
+          "Incorrect email or password.",
+        );
+        owner = user.id;
+        wid = one("SELECT id FROM workspaces WHERE owner=?", owner).id;
+      }
+    }
+    run(
+      "INSERT INTO sessions VALUES(?,?,?,?)",
+      key(token),
+      owner,
+      wid,
+      Date.now() + 14 * 86400000,
+    );
+  });
+  res
+    .cookie("mango", token, {
+      httpOnly: true,
+      sameSite: "lax",
+      maxAge: 14 * 86400000,
+      secure: req.headers["x-forwarded-proto"] === "https",
+    })
+    .json({});
+});
+app.get("/api/state", (req, res) => {
+  if (!req.session) return res.json(null);
+  const w = requireUser(req),
+    from = (t) => all("SELECT * FROM " + t + " WHERE w=?", w.id);
+  res.json({
+    w,
+    spaces: all("SELECT id,name FROM workspaces WHERE owner=?", w.owner),
+    contacts: all(
+      "SELECT * FROM contacts WHERE w=? ORDER BY created DESC,rowid DESC",
+      w.id,
+    ),
+    groups: from("groups"),
+    invites: from("invites"),
+    tasks: all(
+      "SELECT * FROM tasks WHERE w=? AND status='Open' ORDER BY due",
+      w.id,
+    ),
+    events: all(
+      "SELECT * FROM events WHERE w=? AND kind='Note' ORDER BY at DESC",
+      w.id,
+    ),
+  });
+});
+app.get("/api/history/:c", (req, res) =>
+  res.json(
+    all(
+      "SELECT * FROM events WHERE w=? AND c=? ORDER BY at DESC,rowid DESC",
+      requireUser(req).id,
+      req.params.c,
+    ),
+  ),
+);
+app.post("/api/enquiry/:id", (req, res) => {
+  const p = req.body,
+    w = one("SELECT * FROM workspaces WHERE id=?", req.params.id);
+  check(
+    w && phone(p.phone) && clean(p.name) && clean(p.note) && clean(p.ref),
+    "Enter your name, mobile and enquiry.",
+  );
+  transaction(() => {
+    if (one("SELECT 1 FROM receipts WHERE w=? AND ref=?", w.id, clean(p.ref)))
+      return;
+    const existing = one(
+      "SELECT * FROM contacts WHERE w=? AND phone=?",
+      w.id,
+      phone(p.phone),
+    );
+    let c;
+    if (existing) {
+      c = existing.id;
+      log(w.id, c, "Note", "Website enquiry · " + clean(p.note, 2000));
+      if (p.consent === true && !existing.consent)
+        log(
+          w.id,
+          c,
+          "Activity",
+          "WhatsApp invitation requested on the form. Confirm permission with this existing contact before enabling it.",
+        );
+      const stage = existing.stage || "New";
+      run(
+        "UPDATE contacts SET stage=?,updated=?,version=version+1 WHERE w=? AND id=?",
+        stage,
+        now(),
+        w.id,
+        c,
+      );
+      if (closed(stage)) task(w.id, c, "Review returning customer", now(), 1);
+      else next(w.id, c, stage, w.delay);
+    } else
+      c = add(w, {
+        name: p.name,
+        phone: p.phone,
+        city: p.city,
+        note: p.note,
+        source: "Website",
+        consent: p.consent === true,
+      });
+    run("INSERT INTO receipts VALUES(?,?,?)", w.id, clean(p.ref), c);
+  });
+  res.json({ ok: true });
+});
+app.post("/api/action", (req, res) => {
+  const w = requireUser(req),
+    p = req.body,
+    a = p.action;
+  check(
+    w.id === p.workspace,
+    "This tab changed businesses. Refresh before saving.",
+    409,
+  );
+  const contact = () => {
+    const c = one("SELECT * FROM contacts WHERE id=? AND w=?", p.id, w.id);
+    check(c, "Contact not found");
+    return c;
+  };
+  res.json(
+    transaction(() => {
+      switch (a) {
+        case "switch":
+        case "workspace": {
+          check(!(a === "workspace" && w.demo), "Register first.");
+          const target =
+            a === "workspace" ? workspace(w.owner, p.name, false) : p.id;
+          check(
+            one(
+              "SELECT id FROM workspaces WHERE id=? AND owner=?",
+              target,
+              w.owner,
+            ),
+          );
+          run(
+            "UPDATE sessions SET workspace=? WHERE token=?",
+            target,
+            req.session.token,
+          );
+          break;
+        }
+        case "settings":
+          check(clean(p.name) && [1, 12, 24, 48, 72].includes(+p.delay));
+          run(
+            "UPDATE workspaces SET name=?,delay=? WHERE id=?",
+            clean(p.name),
+            +p.delay,
+            w.id,
+          );
+          break;
+        case "lead":
+          return { id: add(w, p) };
+        case "edit": {
+          const c = contact();
+          check(
+            c.version === p.version,
+            "Contact changed. Reopen it before saving.",
+            409,
+          );
+          const [name, mobile, city, audience, consent, amount] = fields(p);
+          check(
+            !mobile ||
+              !one(
+                "SELECT id FROM contacts WHERE phone=? AND w=? AND id<>?",
+                mobile,
+                w.id,
+                c.id,
+              ),
+            "Duplicate number.",
+          );
+          check(stages.includes(p.stage) || (!c.stage && !p.stage));
+          const stage = p.stage || null;
+          check(
+            stage !== "Lost" || c.stage === "Lost" || clean(p.reason),
+            "Record the loss reason first.",
+          );
+          if (stage !== c.stage) {
+            log(
+              w.id,
+              c.id,
+              "Stage",
+              (c.stage || "Contact") +
+                " → " +
+                stage +
+                (stage === "Lost" ? " · " + clean(p.reason) : ""),
+            );
+            next(w.id, c.id, stage, w.delay);
+          }
+          if (consent !== c.consent)
+            log(
+              w.id,
+              c.id,
+              "Consent",
+              consent
+                ? "WhatsApp invitations allowed"
+                : "WhatsApp consent withdrawn",
+            );
+          if (
+            !consent ||
+            mobile !== c.phone ||
+            city !== c.city ||
+            audience !== c.audience ||
+            stage === "Lost"
+          )
+            run(
+              "DELETE FROM invites WHERE w=? AND c=? AND status='Queued'",
+              w.id,
+              c.id,
+            );
+          run(
+            "UPDATE contacts SET name=?,phone=?,city=?,audience=?,consent=?,amount=?,stage=?,updated=?,version=version+1 WHERE id=? AND w=?",
+            name,
+            mobile,
+            city,
+            audience,
+            consent,
+            amount,
+            stage,
+            now(),
+            c.id,
+            w.id,
+          );
+          break;
+        }
+        case "revise": {
+          const n = one(
+            "SELECT * FROM events WHERE w=? AND id=? AND kind='Note'",
+            w.id,
+            p.id,
+          );
+          check(
+            n && n.body === p.previous,
+            "Note changed. Reopen before editing.",
+            409,
+          );
+          check(clean(p.body));
+          run(
+            "UPDATE events SET body=? WHERE w=? AND id=?",
+            clean(p.body, 4000),
+            w.id,
+            n.id,
+          );
+          log(w.id, n.c, "Activity", "Note edited");
+          break;
+        }
+        case "note":
+        case "task": {
+          const body = clean(p.body, 4000);
+          if (!p.id && a === "note") {
+            check(body && !p.due, "Select a contact to schedule a follow-up.");
+            log(w.id, null, "Note", body);
+            break;
+          }
+          const c = contact();
+          check(body);
+          if (a === "note") log(w.id, c.id, "Note", body);
+          if (a === "task" || p.due) {
+            task(w.id, c.id, body, p.due);
+            log(
+              w.id,
+              c.id,
+              "Task",
+              body +
+                " · " +
+                new Date(p.due).toLocaleString("en-IN", {
+                  timeZone: "Asia/Kolkata",
+                }),
+            );
+          }
+          break;
+        }
+        case "done": {
+          const t = one(
+            "SELECT * FROM tasks WHERE w=? AND id=? AND status='Open'",
+            w.id,
+            p.id,
+          );
+          check(t);
+          run("UPDATE tasks SET status='Done' WHERE id=?", p.id);
+          log(w.id, t.c, "Completed", t.title);
+          break;
+        }
+        case "import": {
+          check(
+            Array.isArray(p.rows) && p.rows.length <= 10000,
+            "Import up to 10,000 rows at once.",
+          );
+          const out = batch(
+            p.rows,
+            all("SELECT phone FROM contacts WHERE w=?", w.id).map(
+              (r) => r.phone,
+            ),
+          );
+          const stmt = sql(
+            "INSERT INTO contacts VALUES(?,?,?,?,?,?,?,NULL,'Import',0,?,?,1)",
+          );
+          const addConsent = sql(
+            "INSERT INTO events VALUES(?,?,?,'Consent','Permission marked Yes on import',?)",
+          );
+          const at = now();
+          for (const r of out.added) {
+            const c = id();
+            stmt.run(
+              c,
+              w.id,
+              clean(r.name),
+              r.phone,
+              clean(r.city),
+              p.audience === "Owner" ? "Owner" : "Customer",
+              +r.consent,
+              at,
+              at,
+            );
+            if (r.consent) addConsent.run(id(), w.id, c, at);
+          }
+          return {
+            added: out.added.length,
+            invalid: out.invalid,
+            duplicates: out.duplicates,
+          };
+        }
+        case "group": {
+          check(
+            clean(p.name) &&
+              /^https:\/\/chat\.whatsapp\.com\/[a-zA-Z0-9_-]{16,40}(\?[^\s]*)?$/.test(
+                p.url,
+              ),
+            "Paste a WhatsApp group invite link.",
+          );
+          check(
+            Number.isInteger(+p.count) && +p.count >= 0 && +p.count <= 1024,
+            "Check member count.",
+          );
+          const gid = p.id || id();
+          if (p.id) {
+            const old = one(
+              "SELECT * FROM groups WHERE id=? AND w=?",
+              p.id,
+              w.id,
+            );
+            check(old);
+            if (
+              old.city !== clean(p.city) ||
+              old.audience !== clean(p.audience)
+            )
+              run(
+                "DELETE FROM invites WHERE w=? AND g=? AND status='Queued'",
+                w.id,
+                p.id,
+              );
+          }
+          check(
+            !one(
+              "SELECT 1 FROM groups WHERE w=? AND url=? AND id<>?",
+              w.id,
+              p.url.split("?")[0],
+              gid,
+            ),
+            "Invite already registered.",
+          );
+          run(
+            "INSERT OR REPLACE INTO groups VALUES(?,?,?,?,?,?,?)",
+            gid,
+            w.id,
+            clean(p.name),
+            clean(p.city),
+            clean(p.audience),
+            p.url.split("?")[0],
+            +p.count,
+          );
+          return { id: gid };
+        }
+        case "queue":
+        case "invite": {
+          const g = one("SELECT * FROM groups WHERE id=? AND w=?", p.g, w.id);
+          check(g);
+          if (a === "queue") {
+            const list = all(
+              "SELECT * FROM contacts WHERE w=? ORDER BY created DESC",
+              w.id,
+            ).filter((c) => matches(c, g));
+            const taken = all(
+                "SELECT c,status FROM invites WHERE w=? AND g=?",
+                w.id,
+                g.id,
+              ),
+              known = new Set(taken.map((x) => x.c));
+            const room =
+              1024 -
+              g.count -
+              taken.filter(
+                (t) => t.status !== "Joined" && t.status !== "Skipped",
+              ).length;
+            const selected = list
+              .filter((c) => !known.has(c.id))
+              .slice(0, Math.max(0, room));
+            const insert = sql("INSERT INTO invites VALUES(?,?,?,'Queued')");
+            for (const c of selected) insert.run(w.id, g.id, c.id);
+            return { added: selected.length };
+          }
+          const c = contact(),
+            old = one(
+              "SELECT status FROM invites WHERE w=? AND g=? AND c=?",
+              w.id,
+              g.id,
+              c.id,
+            );
+          check(
+            old &&
+              ["Queued", "Invited"].includes(old.status) &&
+              ["Invited", "Joined", "Skipped"].includes(p.status),
+          );
+          if (p.status === "Invited")
+            check(
+              matches(c, g) && g.count < 1024,
+              "Check consent and available seats.",
+            );
+          if (p.status === "Joined") {
+            check(g.count < 1024, "Group full");
+            run("UPDATE groups SET count=count+1 WHERE id=?", g.id);
+          }
+          run(
+            "UPDATE invites SET status=? WHERE w=? AND g=? AND c=?",
+            p.status,
+            w.id,
+            g.id,
+            c.id,
+          );
+          log(w.id, c.id, "WhatsApp", g.name + " · " + p.status);
+          break;
+        }
+        default:
+          check(false);
+      }
+      return { ok: true };
+    }),
+  );
+});
+app.use(
+  express.static("dist", {
+    setHeaders: (res) => res.set("Referrer-Policy", "no-referrer"),
+  }),
+);
+app.use((e, req, res, next) => {
+  const status = Number.isInteger(e.code) ? e.code : e.status || 500;
+  res
+    .status(status)
+    .json({ error: status === 500 ? "Could not save. Try again." : e.message });
+});
+app.listen(Number(process.env.PORT || 3000), "0.0.0.0");

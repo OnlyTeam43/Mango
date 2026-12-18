@@ -1,0 +1,1756 @@
+import React, { useEffect, useState, useRef } from "react";
+import { createRoot } from "react-dom/client";
+import {
+  LayoutDashboard,
+  UsersRound,
+  ContactRound,
+  Columns3,
+  CheckSquare,
+  NotebookPen,
+  MessageCircle,
+  Settings,
+  LogOut,
+  ChevronDown,
+  ChevronsUpDown,
+  Plus,
+  Search,
+  PanelLeft,
+  ArrowUpRight,
+  ArrowDownRight,
+  CalendarDays,
+  IndianRupee,
+  Target,
+  ChartNoAxesCombined,
+  ArrowRight,
+  ChevronRight,
+  Clock3,
+  Check,
+  X,
+  Upload,
+  Copy,
+  Download,
+  Building2,
+  UserPlus,
+  CheckCircle2,
+  Link,
+  Inbox,
+  Menu,
+  ChevronLeft,
+  ClipboardList,
+  Send,
+  BriefcaseBusiness,
+  CalendarCheck,
+  FilePlus,
+  Phone,
+  ExternalLink,
+} from "lucide-react";
+import Papa from "papaparse";
+import QRCode from "qrcode";
+import "@fontsource-variable/inter";
+import "./styles.css";
+import { stages, sources, closed, batch, matches, today, vcards } from "./core";
+const menus = [
+  "Overview",
+  "Leads",
+  "Pipeline",
+  "Contacts",
+  "Tasks",
+  "Notes",
+  "WhatsApp",
+  "Settings",
+];
+const icons = [
+  LayoutDashboard,
+  UsersRound,
+  Columns3,
+  ContactRound,
+  CheckSquare,
+  NotebookPen,
+  MessageCircle,
+  Settings,
+];
+const palette = [
+  "#fa862c",
+  "#6556d9",
+  "#319c80",
+  "#e5b143",
+  "#5996df",
+  "#919197",
+];
+const fmt = (n) => n.toLocaleString("en-IN"),
+  cash = (n) => "₹" + fmt(n);
+const date = (d, opts = { day: "numeric", month: "short" }) =>
+  new Date(d).toLocaleDateString("en-GB", {
+    timeZone: "Asia/Kolkata",
+    ...opts,
+  });
+const time = (d) =>
+  new Date(d).toLocaleTimeString("en-US", {
+    timeZone: "Asia/Kolkata",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+const dayOf = (d) =>
+  new Date(+new Date(d) + 19800000).toISOString().slice(0, 10);
+const money = (list) => list.reduce((s, c) => s + c.amount, 0);
+async function api(path, data) {
+  const response = await fetch(
+    "/api/" + path,
+    data
+      ? {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(data),
+        }
+      : {},
+  );
+  const json = await response.json();
+  if (!response.ok) throw Error(json.error || "Request failed");
+  return json;
+}
+function Logo() {
+  return (
+    <div className="logo">
+      <svg width="36" height="38" viewBox="0 0 40 42">
+        <defs>
+          <linearGradient id="fruit" x2="1" y2="1">
+            <stop stopColor="#ffbf29" />
+            <stop offset="1" stopColor="#ff6a14" />
+          </linearGradient>
+        </defs>
+        <path d="M22 9Q24 0 37 3Q34 13 22 9Z" fill="#37735b" />
+        <path
+          d="M21 12Q17 2 11 6"
+          stroke="#43352a"
+          strokeWidth="2.8"
+          fill="none"
+          strokeLinecap="round"
+        />
+        <path
+          d="M29 11C44 17 30 40 15 39C4 39-1 31 5 24C12 16 11 6 29 11"
+          fill="url(#fruit)"
+        />
+      </svg>
+      Mango
+    </div>
+  );
+}
+function Field({ label, children, ...props }) {
+  return (
+    <label>
+      {label}
+      {children || <input {...props} />}
+    </label>
+  );
+}
+function Select({ values, value, set, label = "Filter" }) {
+  return (
+    <span className="select">
+      <select
+        aria-label={label}
+        value={value}
+        onChange={(e) => set(e.target.value)}
+      >
+        {values.map((v) => (
+          <option key={v}>{v}</option>
+        ))}
+      </select>
+      <ChevronDown />
+    </span>
+  );
+}
+function Dialog({ title, close, children }) {
+  return (
+    <div
+      className="veil"
+      onMouseDown={(e) => e.target === e.currentTarget && close()}
+    >
+      <section role="dialog" className="dialog">
+        <div className="between">
+          <h2>{title}</h2>
+          <button aria-label="Close" className="plain" onClick={close}>
+            <X />
+          </button>
+        </div>
+        {children}
+      </section>
+    </div>
+  );
+}
+function Person({ c }) {
+  return (
+    <span className="row">
+      <span className={"avatar color" + (c.name.charCodeAt(0) % 5)}>
+        {c.name
+          .split(" ")
+          .map((s) => s[0])
+          .join("")
+          .slice(0, 2)
+          .toUpperCase()}
+      </span>
+      <b>{c.name}</b>
+    </span>
+  );
+}
+const form = (e) => Object.fromEntries(new FormData(e.currentTarget));
+function Access({ reload, enquiry }) {
+  const [mode, change] = useState("register"),
+    [err, error] = useState(""),
+    [done, finish] = useState(false),
+    [ref] = useState(() => crypto.randomUUID());
+  return (
+    <div className="center">
+      <section className="dialog">
+        <Logo />
+        <h1>
+          {enquiry
+            ? "Send an enquiry"
+            : mode === "register"
+              ? "Create your workspace"
+              : "Welcome back"}
+        </h1>
+        {done ? (
+          <p>Enquiry received. Thank you!</p>
+        ) : (
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const p = form(e);
+              try {
+                if (enquiry) {
+                  await api("enquiry/" + enquiry, {
+                    ...p,
+                    ref,
+                    consent: p.consent === "on",
+                  });
+                  finish(true);
+                } else {
+                  await api("access", { ...p, action: mode });
+                  await reload();
+                }
+              } catch (e) {
+                error(e.message);
+              }
+            }}
+          >
+            {enquiry ? (
+              <>
+                <Field label="Your name" name="name" required />
+                <Field label="Indian mobile" name="phone" type="tel" required />
+                <Field label="City" name="city" />
+                <Field label="What do you need?">
+                  <textarea name="note" required />
+                </Field>
+                <label className="check">
+                  <input name="consent" type="checkbox" />I agree to receive
+                  WhatsApp group invitations. Members may see my number if I
+                  join.
+                </label>
+              </>
+            ) : (
+              <>
+                {mode === "register" && (
+                  <Field label="Business name" name="name" required />
+                )}
+                <Field label="Email" name="email" type="email" required />
+                <Field
+                  label="Password · 10 characters minimum"
+                  name="password"
+                  minLength="10"
+                  type="password"
+                  required
+                />
+              </>
+            )}
+            {err && <p className="error">{err}</p>}
+            <button className="primary">
+              {enquiry
+                ? "Send enquiry"
+                : mode === "register"
+                  ? "Create account"
+                  : "Sign in"}
+            </button>
+            {!enquiry && (
+              <>
+                <button
+                  type="button"
+                  onClick={() =>
+                    change(mode === "register" ? "login" : "register")
+                  }
+                >
+                  {mode === "register"
+                    ? "Sign in to an existing account"
+                    : "Create an account"}
+                </button>
+                <button type="button" onClick={() => reload(true)}>
+                  Try sample workspace
+                </button>
+              </>
+            )}
+          </form>
+        )}
+      </section>
+    </div>
+  );
+}
+function curve(arr, y, width) {
+  let pts = arr.map((v, i) => [(i * width) / (arr.length - 1), y(v)]);
+  return (
+    "M" +
+    pts[0] +
+    pts
+      .slice(1)
+      .map(([x, b], i) => {
+        let [x0, a] = pts[i],
+          m = (x - x0) * 0.39;
+        return (
+          " C" +
+          (x0 + m) +
+          " " +
+          a +
+          " " +
+          (x - m) +
+          " " +
+          b +
+          " " +
+          x +
+          " " +
+          b
+        );
+      })
+      .join("")
+  );
+}
+function Stats({ leads, days }) {
+  const [hover, point] = useState(null);
+  const series = Array.from({ length: days * 2 }, (_, i) => ({
+    d: today(i - days * 2 + 1),
+    list: [],
+  }));
+  const byDay = new Map(series.map((t) => [t.d, t]));
+  for (const c of leads) byDay.get(dayOf(c.created))?.list.push(c);
+  const current = series.slice(days),
+    prior = series.slice(0, days);
+  const rows = current.flatMap((t) => t.list);
+  function stats(a) {
+    let open = a.filter((c) => !closed(c.stage)),
+      won = a.filter((c) => c.stage === "Won");
+    return [
+      a.length,
+      open.length,
+      money(won),
+      a.length ? Math.round((won.length / a.length) * 1000) / 10 : 0,
+    ];
+  }
+  const totals = stats(rows),
+    last = stats(prior.flatMap((t) => t.list));
+  const max = Math.max(
+      4,
+      Math.ceil(Math.max(...series.map((t) => t.list.length)) / 4) * 4,
+    ),
+    y = (v) => 185 - (v / max) * 174;
+  const line = (a) =>
+    curve(
+      a.map((t) => t.list.length),
+      y,
+      540,
+    );
+  const share = sources.map((s) => rows.filter((c) => c.source === s).length);
+  let turn = 0;
+  const colors = share
+    .map((n, i) => {
+      let from = turn;
+      turn += (360 * n) / (rows.length || 1);
+      return n
+        ? palette[i] +
+            " " +
+            from +
+            "deg " +
+            (turn - 2) +
+            "deg, white " +
+            (turn - 2) +
+            "deg " +
+            turn +
+            "deg"
+        : "";
+    })
+    .filter(Boolean);
+  return (
+    <>
+      <div className="stats">
+        {["Total leads", "Open leads", "Won value", "Conversion rate"].map(
+          (label, i) => {
+            let Icon = [UsersRound, BriefcaseBusiness, IndianRupee, Target][i],
+              t = totals[i],
+              change = last[i]
+                ? Math.round(((t - last[i]) / last[i]) * 100)
+                : null;
+            let values = current.map((a) => stats(a.list)[i]),
+              high = Math.max(...values, 1);
+            return (
+              <section key={label} className={"stat color" + i}>
+                <div className="row">
+                  <span className="tile">
+                    <Icon />
+                  </span>
+                  {label}
+                </div>
+                <strong>
+                  {i === 2 ? cash(t) : fmt(t) + (i === 3 ? "%" : "")}
+                </strong>
+                <div className="tiny">
+                  <em className={change < 0 ? "down" : ""}>
+                    {change !== null ? (
+                      change < 0 ? (
+                        <ArrowDownRight />
+                      ) : (
+                        <ArrowUpRight />
+                      )
+                    ) : null}
+                    {change === null ? "—" : Math.abs(change) + "%"}
+                  </em>
+                  vs prior {days}d
+                </div>
+                <svg
+                  className="spark"
+                  viewBox="0 0 90 34"
+                  preserveAspectRatio="none"
+                >
+                  <path
+                    d={curve(
+                      values.slice(-11),
+                      (v) => 32 - (30 * v) / high,
+                      90,
+                    )}
+                    stroke="currentColor"
+                    strokeWidth="2.2"
+                    fill="none"
+                  />
+                </svg>
+              </section>
+            );
+          },
+        )}
+      </div>
+      <div className="charts">
+        <section>
+          <h2>Lead activity</h2>
+          <div className="row legend">
+            <i />
+            Last {days} days
+            <i />
+            Previous {days} days
+          </div>
+          <div
+            className="plot"
+            onPointerLeave={() => point(null)}
+            onPointerMove={(e) => {
+              let r = e.currentTarget.getBoundingClientRect();
+              point(Math.round(((days - 1) * (e.clientX - r.left)) / r.width));
+            }}
+          >
+            {[0, 1, 2, 3, 4].map((n) => (
+              <div
+                className="axis"
+                key={n}
+                style={{ top: (y((n * max) / 4) / 190) * 100 + "%" }}
+              >
+                <small>{(n * max) / 4}</small>
+              </div>
+            ))}
+            <svg viewBox="0 0 540 190" preserveAspectRatio="none">
+              <defs>
+                <linearGradient id="fill" x2="0" y2="1">
+                  <stop stopColor="#ff932f" stopOpacity=".28" />
+                  <stop offset="1" stopColor="#ff932f" stopOpacity=".015" />
+                </linearGradient>
+              </defs>
+              <path d={line(current) + " L540 185H0Z"} fill="url(#fill)" />
+              <path
+                d={line(prior)}
+                fill="none"
+                stroke="#b8bdc6"
+                strokeDasharray="5 5"
+                strokeWidth="2"
+              />
+              <path
+                d={line(current)}
+                fill="none"
+                stroke="#f78021"
+                strokeWidth="3"
+              />
+            </svg>
+            {hover != null && current[hover] && (
+              <b
+                className="tip"
+                style={{ left: Math.min(78, (hover / (days - 1)) * 100) + "%" }}
+              >
+                {date(current[hover].d)} · {current[hover].list.length}
+              </b>
+            )}
+            <div className="xaxis">
+              {[0, 1, 2, 3, 4].map((n) => (
+                <small key={n}>
+                  {date(current[Math.round(((days - 1) * n) / 4)].d)}
+                </small>
+              ))}
+            </div>
+          </div>
+        </section>
+        <section>
+          <h2>Lead sources</h2>
+          <div className="source">
+            <div
+              className="donut"
+              style={{
+                background: colors.length
+                  ? "conic-gradient(" + colors.join(",") + ")"
+                  : "#eee",
+              }}
+            >
+              <div>
+                <strong>{fmt(rows.length)}</strong>
+                <small>Total leads</small>
+              </div>
+            </div>
+            <div>
+              {sources.map((s, i) =>
+                share[i] || (!rows.length && i < 5) ? (
+                  <div key={s} className="between">
+                    <span className="row">
+                      <i style={{ background: palette[i] }} />
+                      {s}
+                    </span>
+                    <b>{Math.round((share[i] / (rows.length || 1)) * 100)}%</b>
+                  </div>
+                ) : null,
+              )}
+            </div>
+          </div>
+        </section>
+      </div>
+    </>
+  );
+}
+function Importer({ contacts, act }) {
+  const [rows, set] = useState([]),
+    [audience, role] = useState("Customer"),
+    [err, error] = useState(""),
+    [busy, wait] = useState(false);
+  const out = batch(
+    rows,
+    contacts.map((c) => c.phone),
+  );
+  async function load(f) {
+    if (!f) return;
+    set([]);
+    error("");
+    wait(true);
+    try {
+      if (f.size > 5000000) throw Error("File limit is 5 MB.");
+      const table = f.name.toLowerCase().endsWith(".xlsx")
+        ? await (await import("read-excel-file/browser")).readSheet(f)
+        : Papa.parse(await f.text(), { skipEmptyLines: "greedy" }).data;
+      const [headers, ...data] = table;
+      const keys = headers.map((s) =>
+        String(s)
+          .toLowerCase()
+          .trim()
+          .replace(/^mobile( number)?$|^phone number$/, "phone"),
+      );
+      if (!keys.includes("phone")) throw Error("Include a Phone column.");
+      if (data.length > 10000) throw Error("Maximum 10,000 rows per import.");
+      set(
+        data.map((r) =>
+          Object.fromEntries(keys.map((k, i) => [k, r[i] ?? ""])),
+        ),
+      );
+    } catch (e) {
+      error(e.message);
+    } finally {
+      wait(false);
+    }
+  }
+  return (
+    <div className="stack">
+      <p>
+        CSV or Excel (.xlsx) · up to 10,000 Indian mobile numbers. Use Yes only
+        for documented permission to receive group invitations.
+      </p>
+      <a
+        download="Mango-contacts.csv"
+        href="data:text/csv;charset=utf-8,Name%2CPhone%2CCity%2CConsent%0A"
+      >
+        Download CSV template ↓
+      </a>
+      <a download href="/Mango-Contacts.xlsx">
+        Download Excel template ↓
+      </a>
+      <Field label="Contact type">
+        <Select values={["Customer", "Owner"]} value={audience} set={role} />
+      </Field>
+      <input
+        type="file"
+        aria-label="Import file"
+        accept=".csv,.xlsx"
+        onChange={(e) => load(e.target.files[0])}
+      />
+      {err && <p className="error">{err}</p>}
+      {busy && "Reading contacts…"}
+      {rows.length > 0 && (
+        <>
+          <b>
+            {out.added.length} new · {out.duplicates} duplicates · {out.invalid}{" "}
+            invalid
+          </b>
+          <p>
+            {out.added.filter((c) => c.consent).length} with permission.
+            Importing does not send messages or create deals.
+          </p>
+          <button
+            disabled={!out.added.length}
+            className="primary"
+            onClick={() => act({ action: "import", rows: out.added, audience })}
+          >
+            Import {out.added.length} contacts
+          </button>
+        </>
+      )}
+    </div>
+  );
+}
+function Share({ url, copy }) {
+  const [qr, show] = useState("");
+  useEffect(() => {
+    QRCode.toDataURL(url, { width: 230, margin: 2 }).then(show);
+  }, [url]);
+  return (
+    <div className="stack">
+      <p className="url">{url}</p>
+      {qr && <img width="202" src={qr} alt="Scan this invitation" />}
+      <button onClick={() => copy(url)}>
+        <Copy />
+        Copy link
+      </button>
+      {navigator.share && (
+        <button onClick={() => navigator.share({ url }).catch(() => {})}>
+          Share link
+        </button>
+      )}
+    </div>
+  );
+}
+function App() {
+  const [db, set] = useState(),
+    [page, view] = useState(0),
+    [modal, show] = useState(""),
+    [err, error] = useState(""),
+    [busy, wait] = useState(false),
+    [toast, tell] = useState(""),
+    [q, find] = useState(""),
+    [filter, choose] = useState("All stages"),
+    [start, move] = useState(0),
+    [period, range] = useState("Last 14 days"),
+    [side, menu] = useState(false),
+    [selected, pick] = useState(""),
+    [history, logs] = useState([]),
+    [stage, shift] = useState(""),
+    [groupId, group] = useState(""),
+    [consent, permission] = useState(false);
+  const [editing, edit] = useState(null);
+  const enquiry = new URLSearchParams(location.search).get("enquiry");
+  const timer = useRef(),
+    boot = useRef(false);
+  const note = (s) => {
+    tell(s);
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => tell(""), 3500);
+  };
+  function open(m) {
+    error("");
+    show(m);
+  }
+  function close() {
+    open("");
+  }
+  function go(i) {
+    view(i);
+    find("");
+    choose("All stages");
+    move(0);
+    menu(false);
+    close();
+    window.scrollTo(0, 0);
+  }
+  async function load(demo = false) {
+    let state = await api("state");
+    if (!state && demo) {
+      await api("access", { action: "demo" });
+      state = await api("state");
+    }
+    set(state);
+    return state;
+  }
+  useEffect(() => {
+    if (enquiry || boot.current) return;
+    boot.current = true;
+    load(!sessionStorage.getItem("signedOut")).catch((e) => {
+      set(null);
+      note(e.message);
+    });
+    const key = (e) => {
+      if (e.key === "Escape") {
+        close();
+        menu(false);
+      }
+    };
+    document.addEventListener("keydown", key);
+    return () => document.removeEventListener("keydown", key);
+  }, []);
+  useEffect(() => {
+    if (!db) return;
+    const tick = () => {
+      if (!document.hidden && !modal) load().catch(() => {});
+    };
+    const t = setInterval(tick, 30000);
+    window.addEventListener("focus", tick);
+    return () => {
+      clearInterval(t);
+      window.removeEventListener("focus", tick);
+    };
+  }, [!!db, modal]);
+  if (enquiry) return <Access enquiry={enquiry} />;
+  if (db === undefined)
+    return (
+      <div className="center">
+        <Logo />
+      </div>
+    );
+  if (!db)
+    return (
+      <>
+        <Access
+          reload={async (demo) => {
+            sessionStorage.removeItem("signedOut");
+            go(0);
+            await load(demo);
+          }}
+        />
+        {toast && <div className="toast">{toast}</div>}
+      </>
+    );
+  const { contacts, w, spaces, events, groups, invites, tasks } = db;
+  const map = new Map(contacts.map((c) => [c.id, c])),
+    c = map.get(selected),
+    g = groups.find((x) => x.id === groupId) || groups[0];
+  const leads = contacts.filter((x) => x.stage);
+  const matchesSearch = (x) =>
+    x &&
+    [x.name, x.city, x.phone, x.source, x.audience]
+      .join(" ")
+      .toLowerCase()
+      .includes(q.toLowerCase());
+  const list = (page === 3 ? contacts : leads).filter(
+    (x) => matchesSearch(x) && (filter === "All stages" || x.stage === filter),
+  );
+  const due = tasks.filter((t) => dayOf(t.due) <= today());
+  const periodDays = parseInt(period.split(" ")[1]);
+  const signup = location.origin + "/?enquiry=" + w.id;
+  const queue = invites.filter((i) => i.g === g?.id);
+  const pending = queue.filter(
+    (i) => i.status === "Queued" || i.status === "Invited",
+  );
+  const known = new Set(queue.map((i) => i.c));
+  const eligible = g
+    ? contacts.filter((x) => matches(x, g) && !known.has(x.id))
+    : [];
+  const exportList = pending
+    .filter((i) => i.status === "Queued")
+    .map((i) => map.get(i.c))
+    .filter((x) => matches(x, g));
+  function exportVcard() {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(
+      new Blob([vcards(exportList)], { type: "text/vcard" }),
+    );
+    a.download = "Mango-contacts.vcf";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+  const shownInvites = queue.filter(
+    (i) =>
+      matchesSearch(map.get(i.c)) &&
+      (filter === "All stages"
+        ? ["Queued", "Invited"].includes(i.status)
+        : i.status === filter),
+  );
+  async function copy(s) {
+    try {
+      await navigator.clipboard.writeText(s);
+      note("Link copied");
+    } catch {
+      prompt("Copy link", s);
+    }
+  }
+  function inspect(x) {
+    pick(x.id);
+    shift(x.stage || "");
+    permission(!!x.consent);
+    logs([]);
+    open("Contact details");
+    api("history/" + x.id)
+      .then(logs)
+      .catch((e) => error(e.message));
+  }
+  async function act(p) {
+    if (busy) return;
+    wait(true);
+    error("");
+    try {
+      let out = await api("action", { ...p, workspace: w.id });
+      const updated = await load();
+      close();
+      if (p.action === "import") {
+        go(3);
+        note(out.added + " contacts imported");
+      } else if (p.action === "queue")
+        note(out.added + " invitations queued. Nothing sent.");
+      else if (p.action === "group") {
+        group(out.id);
+        move(0);
+        note("Group saved");
+      } else if (p.action === "workspace" || p.action === "switch") {
+        group("");
+        go(0);
+      } else if (p.action === "lead") {
+        go(1);
+        note("Lead created and follow-up scheduled");
+      } else if (p.action === "note" || p.action === "task") {
+        if (p.id) inspect(updated.contacts.find((x) => x.id === p.id));
+        note("Saved");
+      } else note("Changes saved");
+      return true;
+    } catch (e) {
+      error(e.message);
+    } finally {
+      wait(false);
+    }
+  }
+  function add() {
+    pick("");
+    shift("New");
+    permission(false);
+    open("New lead");
+  }
+  const createTask = (x, m = "Add task") => {
+    pick(x?.id || "");
+    open(m);
+  };
+  const submit = (fn) => (e) => {
+    e.preventDefault();
+    fn(form(e));
+  };
+  const pager = (n) =>
+    n > 12 && (
+      <div className="between pager">
+        <button disabled={!start} onClick={() => move(start - 12)}>
+          <ChevronLeft />
+          Back
+        </button>
+        <small>
+          {start + 1}–{Math.min(n, start + 12)} of {fmt(n)}
+        </small>
+        <button disabled={start + 12 >= n} onClick={() => move(start + 12)}>
+          Next
+          <ChevronRight />
+        </button>
+      </div>
+    );
+  const search = (
+    <div className="search">
+      <Search />
+      <input
+        aria-label="Search"
+        placeholder="Search by name, city or phone"
+        value={q}
+        onChange={(e) => {
+          find(e.target.value);
+          move(0);
+        }}
+      />
+    </div>
+  );
+  const table = (arr) => (
+    <div className="scroll">
+      <table>
+        <thead>
+          <tr>
+            <th>Name</th>
+            <th>Source</th>
+            <th>Stage</th>
+            {page !== 0 && (
+              <>
+                <th>City</th>
+                <th>Mobile</th>
+              </>
+            )}
+            <th>Value</th>
+          </tr>
+        </thead>
+        <tbody>
+          {arr.map((x) => (
+            <tr key={x.id} onClick={() => inspect(x)}>
+              <td>
+                <Person c={x} />
+              </td>
+              <td>{x.source}</td>
+              <td>
+                <span className={"badge s" + stages.indexOf(x.stage)}>
+                  {x.stage || "Contact"}
+                </span>
+              </td>
+              {page !== 0 && (
+                <>
+                  <td>{x.city || "—"}</td>
+                  <td>{x.phone || "—"}</td>
+                </>
+              )}
+              <td>{cash(x.amount)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {!arr.length && <p className="empty">No matching contacts</p>}
+    </div>
+  );
+  const taskList = (arr) =>
+    arr.length ? (
+      arr.map((t) => (
+        <div className="task row" key={t.id}>
+          <button
+            disabled={busy}
+            className="box"
+            aria-label={"Complete " + t.title}
+            onClick={() => act({ action: "done", id: t.id })}
+          />
+          <button className="clear" onClick={() => inspect(map.get(t.c))}>
+            <b>{t.title}</b>
+            <small>{map.get(t.c)?.name}</small>
+          </button>
+          <small className={new Date(t.due) < new Date() ? "late" : ""}>
+            {dayOf(t.due) !== today() ? date(t.due) + " · " : ""}
+            {time(t.due)}
+          </small>
+        </div>
+      ))
+    ) : (
+      <p className="empty">You're all caught up.</p>
+    );
+  const isEdit = modal === "Contact details";
+  return (
+    <div className={"shell " + (side ? "toggled" : "")}>
+      {side && <div className="mask" onClick={() => menu(false)} />}
+      <aside>
+        <Logo />
+        <button className="switch" onClick={() => open("Businesses")}>
+          <span className="business">
+            <Building2 />
+          </span>
+          <b>{w.name}</b>
+          <ChevronsUpDown />
+        </button>
+        {menus.map((s, i) => (
+          <React.Fragment key={s}>
+            {(i === 0 || i === 4) && <h5>{i ? "WORKSPACE" : "SALES"}</h5>}
+            <button
+              className={
+                "nav " + (i === page ? "active " : "") + (i === 7 ? "push" : "")
+              }
+              onClick={() => go(i)}
+            >
+              {React.createElement(icons[i])}
+              {s}
+              {i === 4 && !!due.length && <em>{due.length}</em>}
+            </button>
+          </React.Fragment>
+        ))}
+        <button className="user" onClick={() => open("Account")}>
+          <span className="avatar color0">{w.name[0]}</span>
+          <div>
+            <b>{w.demo ? "Demo account" : "My account"}</b>
+            <small>Workspace owner</small>
+          </div>
+          <ChevronRight />
+        </button>
+      </aside>
+      <main>
+        <header className="between">
+          <div className="row">
+            <button
+              className="plain"
+              aria-label="Menu"
+              onClick={() => menu(!side)}
+            >
+              <PanelLeft />
+            </button>
+            <span className="sep" />
+            <b>{menus[page]}</b>
+          </div>
+          <div className="row">
+            {!!w.demo && (
+              <button className="demo" onClick={() => open("Account")}>
+                <i />
+                Demo workspace
+              </button>
+            )}
+            <button
+              className="plain"
+              aria-label="Search contacts"
+              onClick={() => {
+                go(3);
+                setTimeout(
+                  () => document.querySelector(".search input")?.focus(),
+                  60,
+                );
+              }}
+            >
+              <Search />
+            </button>
+            <button className="avatar color0" onClick={() => open("Account")}>
+              {w.name.slice(0, 1)}
+            </button>
+          </div>
+        </header>
+        <article>
+          <div className="heading between">
+            <div>
+              <h1>{page ? menus[page] : "Sales overview"}</h1>
+              <p>
+                {
+                  [
+                    date(today(), {
+                      weekday: "long",
+                      day: "numeric",
+                      month: "long",
+                      year: "numeric",
+                    }),
+                    "Manage enquiries from first contact to closing.",
+                    "Move deals through your sales process.",
+                    "Manage customers and property owners.",
+                    "Your upcoming work in India time.",
+                    "Workspace notes and contact history.",
+                    "Organise permission-based invitations without saving numbers.",
+                    "Manage your business and automation defaults.",
+                  ][page]
+                }
+              </p>
+            </div>
+            <div className="row">
+              {!page && (
+                <div className="calendar">
+                  <CalendarDays />
+                  <Select
+                    values={["Last 7 days", "Last 14 days", "Last 30 days"]}
+                    value={period}
+                    set={range}
+                  />
+                </div>
+              )}
+              {[1, 3, 6].includes(page) && (
+                <button onClick={() => open("Import contacts")}>
+                  <Upload />
+                  Import
+                </button>
+              )}
+              {page === 1 && (
+                <button onClick={() => open("Enquiry form")}>
+                  <Link />
+                  Enquiry form
+                </button>
+              )}
+              {page !== 7 && (
+                <button
+                  className="primary"
+                  onClick={() =>
+                    page === 6
+                      ? open("Add group")
+                      : page === 4
+                        ? createTask()
+                        : page === 5
+                          ? createTask(null, "Add note")
+                          : add()
+                  }
+                >
+                  <Plus />
+                  {page === 6
+                    ? "Add group"
+                    : page === 4
+                      ? "Add task"
+                      : page === 5
+                        ? "Add note"
+                        : "New lead"}
+                </button>
+              )}
+            </div>
+          </div>
+          {err && !modal && <p className="error">{err}</p>}
+          {!page && (
+            <>
+              <Stats leads={leads} days={periodDays} />
+              <div className="lower">
+                <section className="listing">
+                  <div className="between">
+                    <h2>Recent leads</h2>
+                    <button className="text" onClick={() => go(1)}>
+                      View all <ArrowRight />
+                    </button>
+                  </div>
+                  {table(leads.slice(0, 6))}
+                </section>
+                <section className="listing">
+                  <div className="between">
+                    <h2>Upcoming tasks</h2>
+                    <button className="text" onClick={() => go(4)}>
+                      View all <ArrowRight />
+                    </button>
+                  </div>
+                  {taskList(tasks.slice(0, 5))}
+                </section>
+              </div>
+            </>
+          )}
+          {[1, 3].includes(page) && (
+            <section className="listing">
+              <div className="between">
+                {search}
+                <Select
+                  values={["All stages", ...stages]}
+                  value={filter}
+                  set={(s) => {
+                    choose(s);
+                    move(0);
+                  }}
+                />
+                <b>{fmt(list.length)} records</b>
+              </div>
+              {table(list.slice(start, start + 12))}
+              {pager(list.length)}
+            </section>
+          )}
+          {page === 2 && (
+            <>
+              <div>{search}</div>
+              <div className="board">
+                {stages.map((s, i) => {
+                  let items = list.filter((x) => x.stage === s);
+                  return (
+                    <div key={s}>
+                      <div className="between">
+                        <span className={"badge s" + i}>
+                          {s} · {items.length}
+                        </span>
+                        <b>{cash(money(items))}</b>
+                      </div>
+                      {items.map((x) => (
+                        <section key={x.id}>
+                          <button className="clear" onClick={() => inspect(x)}>
+                            <Person c={x} />
+                            <p>
+                              {x.source} · {cash(x.amount)}
+                            </p>
+                          </button>
+                          <Select
+                            label={"Move " + x.name}
+                            values={stages}
+                            value={s}
+                            set={(stage) => {
+                              if (stage === "Lost") {
+                                inspect(x);
+                                shift(stage);
+                              } else act({ ...x, action: "edit", stage });
+                            }}
+                          />
+                        </section>
+                      ))}
+                    </div>
+                  );
+                })}
+              </div>
+            </>
+          )}
+          {page === 4 && (
+            <section className="listing">
+              <div className="between">
+                <h2>Open tasks · {tasks.length}</h2>
+                {search}
+              </div>
+              {taskList(tasks.filter((t) => matchesSearch(map.get(t.c))))}
+            </section>
+          )}
+          {page === 5 && (
+            <>
+              <div className="search">
+                <Search />
+                <input
+                  value={q}
+                  placeholder="Search notes or contacts"
+                  onChange={(e) => find(e.target.value)}
+                />
+              </div>
+              <div className="cards">
+                {events
+                  .filter(
+                    (e) =>
+                      matchesSearch(map.get(e.c)) ||
+                      e.body.toLowerCase().includes(q.toLowerCase()),
+                  )
+                  .map((e) => (
+                    <section
+                      key={e.id}
+                      onClick={() => {
+                        edit(e);
+                        open("Edit note");
+                      }}
+                    >
+                      {e.c ? (
+                        <Person c={map.get(e.c)} />
+                      ) : (
+                        <b>Workspace note</b>
+                      )}
+                      <p>{e.body}</p>
+                      <small>
+                        {date(e.at)} · {time(e.at)}
+                      </small>
+                    </section>
+                  ))}
+              </div>
+              {!events.length && <p>Add your first note to a contact.</p>}
+            </>
+          )}
+          {page === 6 && (
+            <>
+              <section className="pad">
+                <h2>WhatsApp invitations</h2>
+                <p>
+                  Create a group in WhatsApp and paste its invite link here.
+                  Share a QR code or prepare chats for opted-in contacts. You
+                  tap Send in WhatsApp and verify joins yourself. Group counts
+                  include admins.
+                </p>
+                {groups.length > 0 && (
+                  <div className="row wrap">
+                    {groups.map((x) => (
+                      <button
+                        className={x.id === g.id ? "selected" : ""}
+                        key={x.id}
+                        onClick={() => {
+                          group(x.id);
+                          find("");
+                          choose("All stages");
+                          move(0);
+                        }}
+                      >
+                        {x.name} · {x.count}/1,024
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </section>
+              {g && (
+                <>
+                  <section className="pad">
+                    <div className="between">
+                      <h2>{g.name}</h2>
+                      <div className="row">
+                        <button onClick={() => open("Edit group")}>Edit</button>
+                        <button onClick={() => open("Group invitation")}>
+                          Link & QR
+                        </button>
+                      </div>
+                    </div>
+                    <p>
+                      {g.city || "All cities"} · {g.audience || "All types"} ·{" "}
+                      {g.count} confirmed members · {pending.length} pending
+                      invitations
+                    </p>
+                    <p>
+                      {eligible.length} additional contacts with permission.
+                      Each pending invitation reserves one place in Mango. Check
+                      the group in WhatsApp before sending.
+                    </p>
+                    <button
+                      className="primary"
+                      disabled={
+                        busy ||
+                        !eligible.length ||
+                        g.count + pending.length >= 1024
+                      }
+                      onClick={() => act({ action: "queue", g: g.id })}
+                    >
+                      Prepare{" "}
+                      {Math.max(
+                        0,
+                        Math.min(
+                          eligible.length,
+                          1024 - g.count - pending.length,
+                        ),
+                      )}{" "}
+                      invitations
+                    </button>
+                    {exportList.length > 0 && (
+                      <>
+                        <button onClick={exportVcard}>
+                          <Download />
+                          Export {exportList.length} queued contacts (.vcf)
+                        </button>
+                        <p>
+                          Optional · Import the file into your device’s Contacts
+                          app to save numbers together. This does not add
+                          members to WhatsApp. Protect the file and delete it
+                          after use.
+                        </p>
+                      </>
+                    )}
+                  </section>
+                  <section className="listing">
+                    <div className="between">
+                      <h2>Invitations</h2>
+                      {search}
+                      <Select
+                        values={[
+                          "Pending",
+                          "Queued",
+                          "Invited",
+                          "Joined",
+                          "Skipped",
+                        ]}
+                        value={filter === "All stages" ? "Pending" : filter}
+                        set={(v) => {
+                          move(0);
+                          choose(v === "Pending" ? "All stages" : v);
+                        }}
+                      />
+                    </div>
+                    {shownInvites.slice(start, start + 12).map((i) => {
+                      let x = map.get(i.c),
+                        mark = (status) =>
+                          act({ action: "invite", status, g: g.id, id: i.c });
+                      return (
+                        <div className="between invite" key={x.id}>
+                          <button className="clear" onClick={() => inspect(x)}>
+                            <Person c={x} />
+                            <small>
+                              {x.phone} · {i.status}
+                            </small>
+                          </button>
+                          <div className="row wrap">
+                            {i.status === "Queued" &&
+                              g.count < 1024 &&
+                              matches(x, g) && (
+                                <>
+                                  <a
+                                    className="button"
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    href={
+                                      "https://wa.me/" +
+                                      x.phone +
+                                      "?text=" +
+                                      encodeURIComponent(
+                                        "Namaste " +
+                                          x.name +
+                                          "! " +
+                                          w.name +
+                                          " invites you to join " +
+                                          g.name +
+                                          ". Group members may see your phone number. Join if interested: " +
+                                          g.url,
+                                      )
+                                    }
+                                  >
+                                    Open chat <ExternalLink />
+                                  </a>
+                                  <button onClick={() => mark("Invited")}>
+                                    Mark sent
+                                  </button>
+                                </>
+                              )}
+                            {i.status === "Invited" && (
+                              <button onClick={() => mark("Joined")}>
+                                Confirm joined
+                              </button>
+                            )}
+                            {["Queued", "Invited"].includes(i.status) && (
+                              <button onClick={() => mark("Skipped")}>
+                                Skip
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                    {!shownInvites.length && (
+                      <p className="empty">No invitations in this view.</p>
+                    )}
+                    {pager(shownInvites.length)}
+                  </section>
+                </>
+              )}
+            </>
+          )}
+          {page === 7 && (
+            <div className="cards">
+              <section className="pad">
+                <h2>Sales automation</h2>
+                <p>
+                  Each new lead and stage change schedules a follow-up. Won and
+                  lost deals close their open tasks.
+                </p>
+                <form
+                  onSubmit={submit((p) => act({ ...p, action: "settings" }))}
+                >
+                  <Field
+                    label="Business name"
+                    name="name"
+                    defaultValue={w.name}
+                    required
+                  />
+                  <Field label="Follow-up after">
+                    <select name="delay" defaultValue={w.delay}>
+                      {[1, 12, 24, 48, 72].map((h) => (
+                        <option key={h} value={h}>
+                          {h} hours
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                  <button className="primary">Save settings</button>
+                </form>
+              </section>
+              <section className="pad">
+                <h2>Enquiry form</h2>
+                <p>
+                  Each submission creates or updates a lead. This private
+                  preview only opens for its owner. Use a public deployment
+                  before sharing.
+                </p>
+                <button onClick={() => open("Enquiry form")}>
+                  Open form details
+                </button>
+                <button onClick={() => open("Businesses")}>
+                  Manage businesses
+                </button>
+                <button onClick={() => open("Account")}>Account</button>
+              </section>
+            </div>
+          )}
+        </article>
+      </main>
+      {modal && (
+        <Dialog title={modal} close={close}>
+          {modal === "Account" && (
+            <div className="stack">
+              <p>
+                {w.demo
+                  ? "Sample workspace for testing. Use fictional numbers. Create a private account to keep your own businesses separate. Demo access ends when you sign out or your session expires."
+                  : "Your business data is stored on this server. Sessions last 14 days."}
+              </p>
+              <button
+                className="primary"
+                onClick={async () => {
+                  await api("access", { action: "logout" });
+                  sessionStorage.setItem("signedOut", "1");
+                  go(0);
+                  set(null);
+                }}
+              >
+                <LogOut />
+                {w.demo ? "Leave demo · Sign in or register" : "Sign out"}
+              </button>
+            </div>
+          )}
+          {modal === "Businesses" && (
+            <div className="stack">
+              {spaces.map((s) => (
+                <button
+                  key={s.id}
+                  onClick={() => act({ action: "switch", id: s.id })}
+                >
+                  {s.name}
+                  {w.id === s.id && <Check />}
+                </button>
+              ))}
+              {w.demo ? (
+                <button onClick={() => open("Account")}>
+                  Create a private account
+                </button>
+              ) : (
+                <form
+                  onSubmit={submit((p) => act({ ...p, action: "workspace" }))}
+                >
+                  <Field label="New business" name="name" required />
+                  <button>Create workspace</button>
+                </form>
+              )}
+            </div>
+          )}
+          {modal === "Enquiry form" && (
+            <>
+              <p>This link requires preview access until deployed publicly.</p>
+              <Share url={signup} copy={copy} />
+              <a href={signup} target="_blank" rel="noreferrer">
+                Preview enquiry form ↗
+              </a>
+            </>
+          )}
+          {modal === "Group invitation" && <Share url={g.url} copy={copy} />}
+          {modal === "Import contacts" && (
+            <Importer contacts={contacts} act={act} />
+          )}
+          {["Add group", "Edit group"].includes(modal) && (
+            <form
+              onSubmit={submit((p) =>
+                act({
+                  ...p,
+                  action: "group",
+                  id: modal === "Edit group" ? g.id : undefined,
+                }),
+              )}
+            >
+              <Field
+                label="Group name"
+                name="name"
+                defaultValue={modal === "Edit group" ? g.name : ""}
+                required
+              />
+              <Field
+                label="WhatsApp group invite link"
+                name="url"
+                defaultValue={modal === "Edit group" ? g.url : ""}
+                required
+                type="url"
+              />
+              <div className="pair">
+                <Field
+                  label="City (optional)"
+                  name="city"
+                  defaultValue={modal === "Edit group" ? g.city : ""}
+                />
+                <Field label="Contact type">
+                  <select
+                    name="audience"
+                    defaultValue={modal === "Edit group" ? g.audience : ""}
+                  >
+                    <option value="">All types</option>
+                    <option>Customer</option>
+                    <option>Owner</option>
+                  </select>
+                </Field>
+              </div>
+              <Field
+                label="Members including admins"
+                type="number"
+                min={1}
+                max={1024}
+                required
+                name="count"
+                defaultValue={modal === "Edit group" ? g.count : 1}
+              />
+              <p>
+                Use WhatsApp to check the link and current count. Invitations
+                stay pending until you update them.
+              </p>
+              <button className="primary">Save group</button>
+            </form>
+          )}
+          {(modal === "New lead" || isEdit) && (
+            <>
+              <form
+                onSubmit={submit((p) =>
+                  act({
+                    ...p,
+                    stage,
+                    consent,
+                    action: isEdit ? "edit" : "lead",
+                    id: c?.id,
+                    version: c?.version,
+                  }),
+                )}
+              >
+                <Field
+                  label="Full name"
+                  required
+                  name="name"
+                  defaultValue={c?.name}
+                />
+                <div className="pair">
+                  <Field
+                    label="Mobile · India"
+                    type="tel"
+                    name="phone"
+                    defaultValue={c?.phone}
+                    onChange={() => permission(false)}
+                  />
+                  <Field label="City" name="city" defaultValue={c?.city} />
+                </div>
+                <div className="pair">
+                  <Field label="Contact type">
+                    <select name="audience" defaultValue={c?.audience}>
+                      <option>Customer</option>
+                      <option>Owner</option>
+                    </select>
+                  </Field>
+                  <Field
+                    label="Deal value (₹)"
+                    type="number"
+                    min={0}
+                    name="amount"
+                    defaultValue={c?.amount || 0}
+                  />
+                </div>
+                {isEdit ? (
+                  <Field label="Deal stage">
+                    <select
+                      value={stage}
+                      onChange={(e) => shift(e.target.value)}
+                    >
+                      {!c?.stage && <option value="">Contact only</option>}
+                      {stages.map((s) => (
+                        <option key={s}>{s}</option>
+                      ))}
+                    </select>
+                  </Field>
+                ) : (
+                  <>
+                    <Field label="Source">
+                      <select name="source">
+                        {sources.map((s) => (
+                          <option key={s}>{s}</option>
+                        ))}
+                      </select>
+                    </Field>
+                    <Field label="First note">
+                      <textarea name="note" />
+                    </Field>
+                  </>
+                )}
+                {stage === "Lost" && c?.stage !== "Lost" && (
+                  <Field label="Reason lost" name="reason" required />
+                )}
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={consent}
+                    onChange={(e) => permission(e.target.checked)}
+                  />
+                  Permission recorded for WhatsApp group invitations
+                </label>
+                <button disabled={busy} className="primary">
+                  {isEdit ? "Save changes" : "Create lead"}
+                </button>
+              </form>
+              {isEdit && (
+                <>
+                  <div className="row">
+                    <button onClick={() => createTask(c, "Add note")}>
+                      Add note
+                    </button>
+                    <button onClick={() => createTask(c)}>Add task</button>
+                  </div>
+                  <h2>Activity history</h2>
+                  {history
+                    .filter((x) => x.c === c.id)
+                    .map((x) => (
+                      <div className="event" key={x.id}>
+                        <small>
+                          {x.kind} · {date(x.at)} · {time(x.at)}
+                        </small>
+                        <p>{x.body}</p>
+                      </div>
+                    ))}
+                </>
+              )}
+            </>
+          )}
+          {modal === "Edit note" && (
+            <form
+              onSubmit={submit((p) =>
+                act({
+                  ...p,
+                  action: "revise",
+                  id: editing.id,
+                  previous: editing.body,
+                }),
+              )}
+            >
+              <Field label="Note">
+                <textarea
+                  name="body"
+                  maxLength={4000}
+                  required
+                  defaultValue={editing.body}
+                />
+              </Field>
+              {editing.c && (
+                <button
+                  type="button"
+                  onClick={() => inspect(map.get(editing.c))}
+                >
+                  Open contact
+                </button>
+              )}
+              <button className="primary">Save note</button>
+            </form>
+          )}
+          {["Add note", "Add task"].includes(modal) && (
+            <form
+              onSubmit={submit((p) =>
+                act({
+                  ...p,
+                  action: modal === "Add note" ? "note" : "task",
+                  due: p.due ? p.due + ":00+05:30" : "",
+                }),
+              )}
+            >
+              <Field label="Contact">
+                <select
+                  name="id"
+                  required={modal === "Add task"}
+                  defaultValue={c?.id || ""}
+                >
+                  <option value="">
+                    {modal === "Add task" ? "Choose contact" : "Workspace note"}
+                  </option>
+                  {contacts.map((x) => (
+                    <option key={x.id} value={x.id}>
+                      {x.name} · {x.phone || x.city}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label={modal === "Add task" ? "Task" : "Note"}>
+                <textarea name="body" required />
+              </Field>
+              <Field
+                label={
+                  modal === "Add note"
+                    ? "Also schedule a task (optional, IST)"
+                    : "Due time (IST)"
+                }
+                name="due"
+                type="datetime-local"
+                required={modal === "Add task"}
+              />
+              <button disabled={busy} className="primary">
+                Save
+              </button>
+            </form>
+          )}
+          {err && <p className="error">{err}</p>}
+        </Dialog>
+      )}
+      {toast && <div className="toast">{toast}</div>}
+    </div>
+  );
+}
+createRoot(document.getElementById("root")).render(<App />);

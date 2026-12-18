@@ -1,50 +1,27 @@
-# Mango People — AI Multi-Agent Omnichannel CRM
+# Mango Business OS
 
-Industry-grade AI-powered CRM platform designed around **Omnichannel Lead Capture (Instagram, WhatsApp, Meta/Google Ads, Website)** and **Human-Like Conversational Replies grounded in Brand + Lead Memory**.
+A tablet-friendly pilot with business workspaces, a lead pipeline, an enquiry form, notes, follow-ups and WhatsApp invitation preparation. This independent rebuild lives on rebuild/business-os. The previous product remains on main. There is no migration from the old product.
 
-## 1. Architecture Summary
+## Run
 
-* **CRM Main Agent (`src/lib/crm/agents/mainAgent.ts`)** — Active in Phase 1. Executes contact management, lead scoring, deduplication, pipeline management, automations, support tickets, marketing segmentation, NL reports, and Brand-Memory human conversation replies end-to-end.
-* **3 Locked Domain Node Agents (`src/lib/crm/agents/nodes/`):**
-  * `sales_node` (`ENABLE_SALES_AGENT=false`)
-  * `marketing_node` (`ENABLE_MARKETING_AGENT=false`)
-  * `support_node` (`ENABLE_SUPPORT_AGENT=false`)
-  * Each exists as a locked typed stub returning `423 Locked` (`Locked / Coming soon`) until enabled. Unlocking a Phase 2 node requires zero changes to the Main Agent core code—simply implement the node handler and flip its env flag to `true`.
-* **Provider-Agnostic LLM Adapter (`src/lib/crm/agents/llmAdapter.ts`)** — Prioritizes **Google Gemini** (`GEMINI_API_KEY`), with seamless fallback support for **OpenAI** and **Anthropic Claude**, plus a built-in Brand-Memory sandbox fallback if no API key is configured yet.
-* **Brand & Lead Memory Guardrail (`src/lib/crm/agents/memoryGuardrail.ts`)** — Retrieves versioned Brand Profile, RAG Knowledge chunks (`pgvector` / cosine vector search), and per-lead memory before generating any message, scrubbing banned words and refusing ungrounded claims.
+Use Node 24 with npm. Run npm ci, npm run build and npm start. Default port is 3000. Set PORT or DB_PATH for a different port or SQLite path. Keep the database on durable local storage. Use one server process. Run npm test for the isolated API tests. After building, run node tests/tablet.mjs with Chromium installed at /usr/bin/chromium or set CHROMIUM_PATH. It uses a disposable database and never sends WhatsApp messages.
 
-## 2. Quick Setup (Vercel + Supabase + Gemini)
+## Pilot workflow
 
-1. Copy `.env.example` to `.env.local` and set:
-   * `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`
-   * `GEMINI_API_KEY` (recommended default)
-   * `CRM_META_VERIFY_TOKEN` for Instagram & WhatsApp webhooks
-2. Run SQL migrations in Supabase (`supabase/migrations/0001` through `0006_multi_agent_crm.sql` with `pgvector`).
-3. Install & run locally:
-   ```bash
-   npm install
-   npm run dev
-   ```
-4. Sign in at `/workspace` and click the free **CRM** button below **Notes & Docs**.
+The first visit starts a sample workspace. Use fictional information there. Tap Demo workspace and leave demo to register. Account workspaces start empty. Use the business switcher in the side menu to create or switch businesses. Each account owns its workspaces. There are no shared seats or role management in this version.
 
-## 3. Optional Docker Local Stack (Postgres + pgvector + Redis)
+Create a lead manually or open Leads → Enquiry form. In the private preview, customers cannot open the form. A customer-accessible deployment is required for that. The web form stores enquiries before returning success. Repeated submissions with the same reference are idempotent. A fresh enquiry from an existing number adds a note. For existing contacts, review any new permission request in Activity history. Each new or advanced lead gets a timed task. The delay is configurable in Settings. Marking Won or Lost closes open tasks. Tasks are in-app records, not background notifications. Won value is recorded deal value, not confirmed payment. Dashboard statistics group leads by creation date and use their current stages. Times use Asia/Kolkata.
 
-```bash
-docker compose up -d
-```
+Notes can be personal or attached to one contact. Choose a note to edit it. Add a time to a contact note to create a separate task. Imported contacts stay outside deals until promoted through their stage field.
 
-## 4. Connect Instagram & WhatsApp Webhooks
+## Groups
 
-* **Instagram Graph Webhook:** `https://mangoleads.vercel.app/api/crm/webhooks/instagram`
-* **WhatsApp Cloud API Webhook:** `https://mangoleads.vercel.app/api/crm/webhooks/whatsapp`
-* **Universal Ads & Website Form Capture:** `POST https://mangoleads.vercel.app/api/crm/leads/capture`
-* **OpenAPI 3.1 Spec:** `https://mangoleads.vercel.app/api/crm/openapi.json`
+Open WhatsApp → Import. Use public/Mango-Contacts.xlsx or CSV with Name, Phone, City and Consent. Import customers and owners separately. Use Yes only for documented permission to receive WhatsApp group invitations. Indian mobile numbers only. Maximum 10,000 rows and 5 MB per file. Duplicate numbers are skipped. Existing contacts are not silently opted in.
 
-## 5. Tests & Verification
+Create the group in WhatsApp, paste the current invitation link into Add group, and record the member count including admins. Links and QR codes can be forwarded. Enable participant approval in WhatsApp if appropriate. Set the city and audience filter. Prepare invitations queues eligible contacts and reserves space up to 1,024, accounting for entered membership and pending invitations in that group. It does not reserve real seats in WhatsApp. Check the actual limit in your app. The same person may qualify for more than one group. Review before inviting.
 
-```bash
-node --test tests/crm-agent.test.ts
-npx tsc --noEmit
-npm run lint
-npm run build
-```
+Open chat prepares a wa.me message without saving the number. Send it yourself and then mark it sent. Confirm a join only after checking WhatsApp. Confirming increases the local count, so avoid also counting the same join manually. Reconcile actual counts after updating invitations. Skip declined invitations. Updating a contact's permission removes queued invitations. The optional VCF contains eligible queued contacts only. Import it through a compatible contacts app to save those numbers together. Protect and remove downloaded contact files when no longer needed.
+
+## Boundaries
+
+This preview uses local SQLite storage and cookie sessions. It has no live WhatsApp/Instagram provider, automatic group read/write, automated messaging, payment processing, subscriptions, AI or legacy Android/extension integration. Do not expose the pilot as a public SaaS without deployment security review, form abuse controls, account verification/recovery, retention and deletion tools, tested backup and restore, and a durable hosting plan.
