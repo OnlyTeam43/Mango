@@ -75,7 +75,8 @@ export function setup({
       next(row.w, row.id, "New", row.delay);
     }
   });
-  const ephemeral = process.env.DB_PATH === ":memory:";
+  const ephemeral =
+    process.env.MANGO_SERVERLESS === "1" || process.env.DB_PATH === ":memory:";
   function privateFile(name, create) {
     const path = "data/" + name;
     if (ephemeral) return create();
@@ -689,9 +690,10 @@ export function setup({
       running = false;
     }
   }
-  setInterval(
-    () => notify().catch(() => console.warn("Reminder check failed")),
-    30000,
-  ).unref();
+  if (process.env.MANGO_SERVERLESS !== "1")
+    setInterval(
+      () => notify().catch(() => console.warn("Reminder check failed")),
+      30000,
+    ).unref();
   return { state, action };
 }

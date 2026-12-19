@@ -18,8 +18,12 @@ import {
   batch,
   matches,
 } from "./src/core.js";
-mkdirSync("data", { recursive: true });
-const db = new DatabaseSync(process.env.DB_PATH || "data/mango.sqlite");
+const temporary = process.env.MANGO_SERVERLESS === "1";
+if (!temporary && process.env.DB_PATH !== ":memory:")
+  mkdirSync("data", { recursive: true });
+const db = new DatabaseSync(
+  temporary ? ":memory:" : process.env.DB_PATH || "data/mango.sqlite",
+);
 db.exec(`
 PRAGMA journal_mode=WAL;
 CREATE TABLE IF NOT EXISTS accounts(id TEXT PRIMARY KEY,email TEXT UNIQUE,pass TEXT,salt TEXT);
@@ -346,6 +350,11 @@ app.post("/api/access", (req, res) => {
     res.clearCookie("mango");
     return res.json({});
   }
+  check(
+    !temporary || action === "demo",
+    "This temporary demo has no persistent backend. Registration and login are disabled.",
+    503,
+  );
   const bucket = Math.floor(Date.now() / 60000),
     limit = rates.get(bucket) || 0;
   check(limit < 40, "Please retry in a minute.", 429);
@@ -427,6 +436,7 @@ app.get("/api/state", (req, res) => {
     from = (t) => all("SELECT * FROM " + t + " WHERE w=?", w.id);
   res.json({
     w,
+    temporary,
     ...flow.state(w),
     spaces: all("SELECT id,name FROM workspaces WHERE owner=?", w.owner),
     contacts: all(
@@ -804,4 +814,5 @@ app.use((e, req, res, next) => {
     .status(status)
     .json({ error: status === 500 ? "Could not save. Try again." : e.message });
 });
-app.listen(Number(process.env.PORT || 3000), "0.0.0.0");
+export default app;
+if (!temporary) app.listen(Number(process.env.PORT || 3000), "0.0.0.0");

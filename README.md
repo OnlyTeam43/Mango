@@ -56,3 +56,11 @@ For a local test APK use Java 21, Eclipse ECJ 3.39.0, Android platform 35 and An
 ### Legacy review
 
 The earlier tree at 9fba4d5 combined an Android overlay, accessibility-based chat extraction, notification listener, group scraping, widget and direct Gemini client with a separate Chrome extension and Next.js CRM. The new companion uses Android MediaProjection with a user prompt, a visible overlay and a single frame per request. The web CRM handles lead selection, memory, AI and confirmation. This release omits continuous monitoring, notification access, automatic chat input, message sending, group scraping and the old browser extension. The legacy source remains available through Git history.
+
+## Vercel
+
+Import the repository root with Node 24. The checked-in vercel.json selects Vite, builds dist and routes /api calls to api/index.js. Remove any manual Next.js build override in the Vercel dashboard.
+
+With no backend configured the function runs a temporary in-memory demo. Sample data can reset between requests or instances. Private registration and sign-in are disabled. Do not import real contacts or rely on reminders in this mode.
+
+For persistent use, run npm ci, npm run build and npm start on an always-on Node 24 host with a private persistent volume mounted at data/. Set MANGO_API_ORIGIN in the Vercel production environment to that trusted server's HTTPS origin without a path, then redeploy. The function forwards Mango API calls including the Mango session cookie to this host. Never point it at the Vercel frontend or an untrusted host. Vercel function request and response size limits still apply, including base64 file overhead. For large imports or attachments serve the app directly from the persistent host.

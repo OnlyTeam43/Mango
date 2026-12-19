@@ -1143,6 +1143,20 @@ function App() {
           </div>
         </header>
         <article>
+          {db.temporary && (
+            <p
+              role="status"
+              style={{
+                background: "#fff1db",
+                color: "#803e04",
+                padding: 12,
+                borderRadius: 10,
+              }}
+            >
+              Temporary demo · Changes can disappear at any time. Use sample
+              data only.
+            </p>
+          )}
           <div className="heading between">
             <div>
               <h1>{page ? menus[page] : "Sales overview"}</h1>
@@ -1587,9 +1601,11 @@ function App() {
           {modal === "Account" && (
             <div className="stack">
               <p>
-                {w.demo
-                  ? "Sample workspace for testing. Use fictional numbers. Create a private account to keep your own businesses separate. Demo access ends when you sign out or your session expires."
-                  : "Your business data is stored on this server. Sessions last 14 days."}
+                {db.temporary
+                  ? "Temporary demo only. Connect a persistent Mango backend to enable private accounts."
+                  : w.demo
+                    ? "Sample workspace for testing. Use fictional numbers. Create a private account to keep your own businesses separate. Demo access ends when you sign out or your session expires."
+                    : "Your business data is stored on this server. Sessions last 14 days."}
               </p>
               <button
                 className="primary"
@@ -1603,7 +1619,11 @@ function App() {
                 }}
               >
                 <LogOut />
-                {w.demo ? "Leave demo · Sign in or register" : "Sign out"}
+                {db.temporary
+                  ? "Leave demo"
+                  : w.demo
+                    ? "Leave demo · Sign in or register"
+                    : "Sign out"}
               </button>
             </div>
           )}
