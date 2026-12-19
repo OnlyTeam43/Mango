@@ -41,4 +41,18 @@ node tests/walkthrough.mjs
 
 Build before browser tests. Set CHROMIUM_PATH if Chromium is not at /usr/bin/chromium. Tests use temporary in-memory databases and a mocked Gemini response. They do not send messages or test live device push.
 
-This is a private pilot. The Tools tab is reserved for later work. Branded holiday campaigns, public subscription billing and production hosting remain future work.
+This is a private pilot. Tools opens Monga Screen and provides the Android setup link. Branded holiday campaigns, public subscription billing and production hosting remain future work.
+
+## Screen assistant
+
+Open Tools → Open screen assistant, or Monga → Screen. Paste a conversation or choose a screenshot. Supporting desktop browsers also offer single-frame capture through the system screen picker. Review and crop private information before upload. Saving a note stores it in the current workspace. Analyse with Gemini sends the chosen input to Google with workspace instructions. A selected lead includes its CRM context. Without a selection Gemini can propose a new lead for the regular editable form, with both consent boxes off. Verify the fields and send replies manually.
+
+### Android preview
+
+The companion in companion/ targets Android 10 and later. Install your test build, then copy the HTTPS Monga address from Tools into Monga Screen. Allow display over other apps, return to the companion and start the bubble. Drag M to reposition it. Tap M to request Android screen capture, choose the desired app if supported and approve one screenshot. Hold M or tap its ongoing notification to stop. Protected screens may be blank. The companion has no internet permission. Android saves the image in Pictures/Monga where photo backup may apply. Select the latest image in Mango using Choose screenshot. Delete the local photo when finished. On devices that restrict overlays or launching the browser, open Mango manually and choose a system screenshot.
+
+For a local test APK use Java 21, Eclipse ECJ 3.39.0, Android platform 35 and Android build tools 35.0.0. Set ECJ and ANDROID_JAR to the absolute jar paths, BUILD_TOOLS to the extracted tools directory, KEYSTORE to your test keystore, KS_PASS in the build environment and APK to your desired absolute output path. Run bash companion/build.sh. Keep signing files outside the repository. A preview signature is only for testing.
+
+### Legacy review
+
+The earlier tree at 9fba4d5 combined an Android overlay, accessibility-based chat extraction, notification listener, group scraping, widget and direct Gemini client with a separate Chrome extension and Next.js CRM. The new companion uses Android MediaProjection with a user prompt, a visible overlay and a single frame per request. The web CRM handles lead selection, memory, AI and confirmation. This release omits continuous monitoring, notification access, automatic chat input, message sending, group scraping and the old browser extension. The legacy source remains available through Git history.

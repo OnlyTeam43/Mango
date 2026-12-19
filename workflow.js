@@ -228,7 +228,7 @@ export function setup({
     record(
       w.id,
       result.provider + " · " + (p.mode || "Ask"),
-      clean(p.prompt, 240),
+      p.mode === "Screen" ? "Screen review" : clean(p.prompt, 240),
       result.tokens,
     );
     res.json(result);

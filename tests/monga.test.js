@@ -30,6 +30,7 @@ test("Gemini proposals use selected lead, current version and valid fields only"
     );
     const text = JSON.stringify({
       answer: "Review",
+      lead: { name: "Test customer", marketing: true },
       changes: [
         { id: "2", stage: "Won" },
         { id: "1", version: 7, draft: "Hi Asha", stage: "Fake", due: "Friday" },
@@ -46,6 +47,13 @@ test("Gemini proposals use selected lead, current version and valid fields only"
   const result = await plan(args, fake);
   assert.deepEqual(result.changes, [{ id: "1", version: 3, draft: "Hi Asha" }]);
   assert.equal(result.tokens, 81);
+  const screen = await plan(
+    { ...args, c: null, p: { mode: "Screen", prompt: "Read profile" } },
+    fake,
+  );
+  assert.equal(screen.lead.name, "Test customer");
+  assert.equal(screen.lead.marketing, undefined);
+  assert.deepEqual(screen.changes, []);
   args.p.mode = "Transcription";
   assert.deepEqual((await plan(args, fake)).changes, []);
 });

@@ -750,6 +750,10 @@ function App() {
   }
   useEffect(() => {
     if (enquiry || boot.current) return;
+    if (new URLSearchParams(location.search).get("screen") === "1") {
+      prepare({ screen: true });
+      open("Monga");
+    }
     if (location.search.includes("tasks=1")) view(4);
     boot.current = true;
     load(!sessionStorage.getItem("signedOut")).catch((e) => {
@@ -894,6 +898,15 @@ function App() {
       prepare({ c, prompt, file });
       open("Monga");
     },
+    screenNote: (id, body, file) =>
+      act(
+        { action: "note", id, body, file, folder: "Screens" },
+        id ? "lead" : "close",
+      ),
+    screenLead: (data) => {
+      add();
+      prepare({ lead: data });
+    },
     manual: (c) => {
       prepare({ c, manual: true });
       open("Monga");
@@ -940,6 +953,7 @@ function App() {
     }
   }
   function add() {
+    prepare({});
     pick("");
     shift("New");
     setMarketing(false);
@@ -1355,9 +1369,8 @@ function App() {
                     </p>
                     <p>
                       {eligible.length} additional contacts with invite
-                      permission. Each pending invitation reserves
-                      one place in Mango. Check the group in WhatsApp before
-                      sending.
+                      permission. Each pending invitation reserves one place in
+                      Mango. Check the group in WhatsApp before sending.
                     </p>
                     <button
                       className="primary"
@@ -1483,7 +1496,25 @@ function App() {
             <section className="pad">
               <Wrench />
               <h2>Tools</h2>
-              <p>New tools will appear here when enabled for your business.</p>
+              <p>
+                Review a chat or profile with Monga. Save a note, prepare a new
+                lead or draft a reply.
+              </p>
+              <button
+                className="primary"
+                onClick={() => {
+                  prepare({ screen: true });
+                  open("Monga");
+                }}
+              >
+                Open screen assistant
+              </button>
+              <p>
+                Android bubble setup · Copy this address into the companion app.
+              </p>
+              <button onClick={() => copy(location.origin + "/?screen=1")}>
+                Copy Monga address
+              </button>
             </section>
           )}
           {page === 8 && (
@@ -1692,20 +1723,26 @@ function App() {
                   label="Full name"
                   required
                   name="name"
-                  defaultValue={c?.name}
+                  defaultValue={c?.name ?? initial.lead?.name}
                 />
                 <div className="pair">
                   <Field
                     label="Mobile (+country code)"
                     type="tel"
                     name="phone"
-                    defaultValue={c?.phone ? "+" + c.phone : ""}
+                    defaultValue={
+                      c?.phone ? "+" + c.phone : initial.lead?.phone || ""
+                    }
                     onChange={() => {
                       permission(false);
                       setMarketing(false);
                     }}
                   />
-                  <Field label="City" name="city" defaultValue={c?.city} />
+                  <Field
+                    label="City"
+                    name="city"
+                    defaultValue={c?.city ?? initial.lead?.city}
+                  />
                 </div>
                 <div className="pair">
                   <Field label="Contact type">
@@ -1740,14 +1777,14 @@ function App() {
                 ) : (
                   <>
                     <Field label="Source">
-                      <select name="source">
+                      <select name="source" defaultValue={initial.lead?.source}>
                         {sources.map((s) => (
                           <option key={s}>{s}</option>
                         ))}
                       </select>
                     </Field>
                     <Field label="First note">
-                      <textarea name="note" />
+                      <textarea name="note" defaultValue={initial.lead?.note} />
                     </Field>
                   </>
                 )}

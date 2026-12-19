@@ -71,6 +71,57 @@ try {
   await shot("notes");
   await nav("Settings");
   await shot("brain");
+  await p.goto("http://127.0.0.1:3288/?screen=1");
+  await p.getByText("Screen assistant", { exact: true }).waitFor();
+  const screenshot = await p.screenshot();
+  await p.locator('input[aria-label="Screenshot"]').setInputFiles({
+    name: "demo.png",
+    mimeType: "image/png",
+    buffer: screenshot,
+  });
+  await p.getByAltText("Screen preview").waitFor();
+  await p.getByLabel("Screen context").fill("Test screenshot note");
+  await shot("screen");
+  await click("Save as personal note");
+  await nav("Notes");
+  await p.getByText("Test screenshot note", { exact: true }).waitFor();
+  await nav("Tools");
+  await click("Open screen assistant");
+  await click("Monga Brain");
+  await p.getByText("Save Monga settings").waitFor();
+  await p.route("**/api/state", async (route) => {
+    const response = await route.fetch();
+    const state = await response.json();
+    await route.fulfill({ response, json: { ...state, aiReady: true } });
+  });
+  await p.route("**/api/monga", (route) =>
+    route.fulfill({
+      json: {
+        provider: "Mock",
+        answer: "Test reply",
+        changes: [],
+        lead: {
+          name: "Nisha Rao",
+          source: "Instagram",
+          city: "Pune",
+          note: "Demo on Tuesday",
+        },
+      },
+    }),
+  );
+  await p.goto("http://127.0.0.1:3288/?screen=1");
+  await p
+    .getByLabel("Screen context")
+    .fill("Nisha Rao, Pune. Demo on Tuesday.");
+  await click("Analyse with Gemini");
+  await click("Review new lead · Nisha Rao");
+  if (
+    (await p.locator("[name=name]").inputValue()) !== "Nisha Rao" ||
+    (await p.locator("[name=source]").inputValue()) !== "Instagram"
+  )
+    throw Error("Wrong lead preview");
+  await click("Create lead");
+  await p.getByText("Nisha Rao", { exact: true }).first().waitFor();
   console.log("New screens passed");
 } catch (e) {
   console.error(e, (await p.locator("body").innerText()).slice(-640));

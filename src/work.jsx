@@ -1,3 +1,4 @@
+import { Screen } from "./Screen";
 import React, { useState, useEffect, useRef } from "react";
 import {
   Phone,
@@ -1132,13 +1133,15 @@ export function Monga({ ui, initial }) {
     [loading, wait] = useState(false),
     [err, error] = useState(""),
     [pref, learn] = useState(""),
-    [mode, switchMode] = useState("Ask"),
+    [mode, switchMode] = useState(initial.screen ? "Screen" : "Ask"),
+    [candidate, propose] = useState(null),
     boot = useRef(false);
   const c = ui.map.get(cid);
   function edit(i, p) {
     update((arr) => arr.map((x, j) => (i === j ? { ...x, ...p } : x)));
   }
-  async function ask(text) {
+  async function ask(text, attachment = file) {
+    propose(null);
     wait(true);
     error("");
     update([]);
@@ -1148,13 +1151,14 @@ export function Monga({ ui, initial }) {
         id: cid,
         mode,
         prompt: text,
-        file,
-        previous: chat.slice(-3),
+        file: attachment,
+        previous: mode === "Screen" ? [] : chat.slice(-3),
       });
       append((a) => [
         ...a,
         { question: text, provider: r.provider, answer: r.answer },
       ]);
+      propose(r.lead);
       update(r.changes);
       learn(r.preference || "");
       write("");
@@ -1184,11 +1188,21 @@ export function Monga({ ui, initial }) {
     <div className="stack monga">
       <div className="between">
         <Tabs
-          items={["Ask", "Action", "Automation"]}
+          items={["Ask", "Action", "Screen", "Automation"]}
           value={mode}
-          set={switchMode}
+          set={(m) => {
+            if (!loading && m !== mode) {
+              switchMode(m);
+              append([]);
+              update([]);
+              propose(null);
+              learn("");
+              error("");
+              set(null);
+            }
+          }}
         />
-        <button className="text" onClick={() => ui.go(7)}>
+        <button className="text" onClick={() => ui.go(8)}>
           <Settings />
           Monga Brain
         </button>
@@ -1203,33 +1217,76 @@ export function Monga({ ui, initial }) {
             set={(id) => {
               if (loading) return;
               pick(id);
+              propose(null);
               append([]);
               update([]);
               set(null);
               learn("");
             }}
-            empty="Whole business"
+            empty={
+              mode === "Screen" ? "New lead or personal note" : "Whole business"
+            }
           />
-          <small>
-            {ui.db.aiReady
-              ? "Gemini · Uses relevant business context and selected files. Review suggestions before approving."
-              : "Local preview · Task totals, lead reports, recent activity and template drafts only. Connect Gemini in Settings for AI analysis."}
-          </small>
-          <div className="row wrap">
-            {(c
-              ? ["Review lead memory", "Draft next pitch", "Plan next task"]
-              : ["Today’s tasks", "Lead sources and conversions"]
-            ).map((t) => (
-              <button disabled={loading} key={t} onClick={() => ask(t)}>
-                {t}
-              </button>
-            ))}
-          </div>
+          {mode === "Screen" ? (
+            <Screen
+              ui={ui}
+              cid={cid}
+              busy={loading}
+              review={(text, file) =>
+                ask(
+                  (cid
+                    ? "Summarise this conversation, propose a reply, memory and follow-up for this lead."
+                    : "Extract one new lead from visible details. Draft a reply in answer.") +
+                    " " +
+                    text,
+                  file,
+                )
+              }
+            />
+          ) : (
+            <>
+              <small>
+                {ui.db.aiReady
+                  ? "Gemini · Uses relevant business context and selected files. Review suggestions before approving."
+                  : "Local preview · Task totals, lead reports, recent activity and template drafts only. Connect Gemini in Settings for AI analysis."}
+              </small>
+              <div className="row wrap">
+                {(c
+                  ? ["Review lead memory", "Draft next pitch", "Plan next task"]
+                  : ["Today’s tasks", "Lead sources and conversions"]
+                ).map((t) => (
+                  <button disabled={loading} key={t} onClick={() => ask(t)}>
+                    {t}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+          {candidate && (
+            <button
+              className="primary"
+              onClick={() => ui.screenLead(candidate)}
+            >
+              Review new lead · {candidate.name || "Add details"}
+            </button>
+          )}
           {chat.map((m, i) => (
             <div className="answer" key={i}>
               <b>{m.question}</b>
               <p>{m.answer}</p>
               <small>{m.provider}</small>
+              {mode === "Screen" && (
+                <button
+                  onClick={() =>
+                    navigator.clipboard.writeText(m.answer).then(
+                      () => ui.note("Copied"),
+                      () => ui.note("Select and copy the text manually"),
+                    )
+                  }
+                >
+                  Copy answer
+                </button>
+              )}
             </div>
           ))}
           {err && <p className="error">{err}</p>}
@@ -1361,40 +1418,42 @@ export function Monga({ ui, initial }) {
               {changes.length > 1 ? "s" : ""}
             </button>
           )}
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              ask(prompt);
-            }}
-          >
-            <textarea
-              aria-label="Ask Monga"
-              value={prompt}
-              onChange={(e) => write(e.target.value)}
-              placeholder={
-                mode === "Action"
-                  ? "Tell me about a conversation or changes to prepare…"
-                  : "Ask in Hindi, English or Hinglish…"
-              }
-            />
-            <Capture
-              ui={ui}
-              file={file}
-              set={set}
-              onText={(s) => write((t) => t + " " + s)}
-            />
-            <button
-              className="primary"
-              disabled={loading || (!prompt.trim() && !file)}
+          {mode !== "Screen" && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                ask(prompt);
+              }}
             >
-              <Sparkles />
-              {loading
-                ? "Reviewing…"
-                : mode === "Ask"
-                  ? "Ask Monga"
-                  : "Prepare changes"}
-            </button>
-          </form>
+              <textarea
+                aria-label="Ask Monga"
+                value={prompt}
+                onChange={(e) => write(e.target.value)}
+                placeholder={
+                  mode === "Action"
+                    ? "Tell me about a conversation or changes to prepare…"
+                    : "Ask in Hindi, English or Hinglish…"
+                }
+              />
+              <Capture
+                ui={ui}
+                file={file}
+                set={set}
+                onText={(s) => write((t) => t + " " + s)}
+              />
+              <button
+                className="primary"
+                disabled={loading || (!prompt.trim() && !file)}
+              >
+                <Sparkles />
+                {loading
+                  ? "Reviewing…"
+                  : mode === "Ask"
+                    ? "Ask Monga"
+                    : "Prepare changes"}
+              </button>
+            </form>
+          )}
           <details>
             <summary>Teach Monga a correction</summary>
             <form
