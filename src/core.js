@@ -1,8 +1,9 @@
+import parsePhoneNumber from "libphonenumber-js/min";
 export const stages = [
   "New",
   "Contacted",
   "Qualified",
-  "Visit booked",
+  "Meeting booked",
   "Negotiation",
   "Won",
   "Lost",
@@ -20,11 +21,13 @@ export const closed = (s) => s === "Won" || s === "Lost";
 export const today = (n = 0) =>
   new Date(Date.now() + 19800000 + n * day).toISOString().slice(0, 10);
 export function phone(v) {
-  const s = String(v || "")
-    .trim()
-    .replace(/[\s()+.-]/g, "")
-    .replace(/^0(?=\d{10}$)/, "");
-  return /^(91)?[6-9]\d{9}$/.test(s) ? "91" + s.slice(-10) : "";
+  const raw = String(v ?? "").trim();
+  if (!/^[+0-9 ().-]+$/.test(raw)) return "";
+  const digits = raw.replace(/\D/g, "").replace(/^0(?=\d{10}$)/, "");
+  if (!raw.startsWith("+") && /^(91)?[6-9]\d{9}$/.test(digits))
+    return "91" + digits.slice(-10);
+  const mobile = parsePhoneNumber("+" + digits);
+  return mobile?.isPossible() ? mobile.number.slice(1) : "";
 }
 export function batch(rows, existing) {
   let seen = new Set(existing),
@@ -46,6 +49,8 @@ export function batch(rows, existing) {
       phone: mobile,
       name: String(row.name || "").trim() || mobile,
       city: String(row.city || "").trim(),
+      note: String(row.note || "").slice(0, 1000),
+      marketing: /^(yes|true|1)$/i.test(String(row.marketing).trim()),
       consent: /^(yes|true|1|opted in)$/i.test(String(row.consent).trim()),
     });
   }

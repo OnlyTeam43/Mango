@@ -37,21 +37,21 @@ try {
   await p.locator("textarea").fill("Visit Friday");
   await click("Save");
   await p.getByText("Visit Friday").waitFor();
+  await click("Edit details");
   await p.getByLabel("Deal stage").selectOption("Won");
   await click("Save changes");
   await nav("WhatsApp");
   await click("Import");
-  await p
-    .locator("input[type=file]")
-    .setInputFiles({
-      name: "contacts.csv",
-      mimeType: "text/csv",
-      buffer: Buffer.from(
-        "Name,Phone,City,Consent\nTest User,9000000001,Bhopal,Yes\nTest User 2,9000000002,Bhopal,No\nTest User,9000000001,Bhopal,Yes",
-      ),
-    });
+  await p.locator("input[type=file]").setInputFiles({
+    name: "contacts.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from(
+      "Name,Phone,City,Consent\nTest User,9000000001,Bhopal,Yes\nTest User 2,9000000002,Bhopal,No\nTest User,9000000001,Bhopal,Yes",
+    ),
+  });
   await click("Import 2 contacts");
   await nav("WhatsApp");
+  await p.getByRole("button", { name: /Groups Invite/ }).tap();
   await click("Add group");
   await fill("Group name", "Demo group");
   await fill(

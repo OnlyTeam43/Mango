@@ -1,3 +1,4 @@
+import { setup } from "./workflow.js";
 import express from "express";
 import { DatabaseSync } from "node:sqlite";
 import {
@@ -60,19 +61,41 @@ function transaction(fn) {
   }
 }
 function log(w, c, kind, body, at = now()) {
-  run("INSERT INTO events VALUES(?,?,?,?,?,?)", id(), w, c, kind, body, at);
-}
-function task(w, c, title, due, automatic = 0) {
-  check(title && Number.isFinite(Date.parse(due)), "Enter the task and time.");
+  const eid = id();
   run(
-    "INSERT INTO tasks VALUES(?,?,?,?,?,'Open',?)",
-    id(),
+    "INSERT INTO events(id,w,c,kind,body,at) VALUES(?,?,?,?,?,?)",
+    eid,
+    w,
+    c,
+    kind,
+    body,
+    at,
+  );
+  return eid;
+}
+function task(
+  w,
+  c,
+  title,
+  due,
+  automatic = 0,
+  priority = "Medium",
+  repeat = "Never",
+) {
+  check(title && Number.isFinite(Date.parse(due)), "Enter the task and time.");
+  const tid = id();
+  run(
+    "INSERT INTO tasks(id,w,c,title,due,status,auto,priority,repeat) VALUES(?,?,?,?,?,'Open',?,?,?)",
+    tid,
     w,
     c,
     title,
     new Date(due).toISOString(),
     automatic,
+    ["Low", "Medium", "High"].includes(priority) ? priority : "Medium",
+    ["Daily", "Weekly", "Monthly"].includes(repeat) ? repeat : "Never",
   );
+  return tid;
 }
 function next(w, c, stage, hours) {
   run(
@@ -88,8 +111,8 @@ function next(w, c, stage, hours) {
       [
         "Make first contact",
         "Confirm requirements",
-        "Arrange a visit",
-        "Check visit outcome",
+        "Schedule a meeting",
+        "Check meeting outcome",
         "Follow up on offer",
       ][stages.indexOf(stage)],
       new Date(Date.now() + hours * 3600000).toISOString(),
@@ -101,7 +124,10 @@ function fields(p) {
     mobile = phone(p.phone),
     amount = Number(p.amount || 0);
   check(name, "Add a name.");
-  check(!p.phone || mobile, "Use a 10-digit Indian mobile number.");
+  check(
+    !p.phone || mobile,
+    "Use 10 digits for India or include the international country code.",
+  );
   check(
     Number.isSafeInteger(amount) && amount >= 0 && amount < 1e12,
     "Enter a valid amount.",
@@ -110,7 +136,9 @@ function fields(p) {
     name,
     mobile || null,
     clean(p.city),
-    p.audience === "Owner" ? "Owner" : "Customer",
+    ["Owner", "Partner", "Business", "Other"].includes(p.audience)
+      ? p.audience
+      : "Customer",
     p.consent === true || p.consent === 1 ? 1 : 0,
     amount,
   ];
@@ -124,7 +152,7 @@ function add(w, p, stage = "New", at = now(), schedule = true) {
     "This number is already in Contacts.",
   );
   run(
-    "INSERT INTO contacts VALUES(?,?,?,?,?,?,?,?,?,?,?,?,1)",
+    "INSERT INTO contacts(id,w,name,phone,city,audience,consent,stage,source,amount,created,updated,version) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,1)",
     c,
     w.id,
     name,
@@ -148,6 +176,12 @@ function add(w, p, stage = "New", at = now(), schedule = true) {
   if (consent)
     log(w.id, c, "Consent", "WhatsApp invitation permission recorded", at);
   if (clean(p.note)) log(w.id, c, "Note", clean(p.note, 4000), at);
+  if (p.tags)
+    run("UPDATE contacts SET tags=? WHERE id=?", clean(p.tags, 400), c);
+  if (p.marketing === true) {
+    run("UPDATE contacts SET marketing=1 WHERE id=?", c);
+    log(w.id, c, "Consent", "WhatsApp campaign permission recorded", at);
+  }
   if (schedule && stage) next(w.id, c, stage, w.delay);
   return c;
 }
@@ -229,7 +263,8 @@ function workspace(owner, name, demo = false) {
           w,
           {
             name,
-            city: i % 3 ? "Bhopal" : "Sehore",
+            phone: i < 5 ? "+1202555010" + i : "",
+            city: ["Mumbai", "Delhi", "Indore", "Pune", "Bengaluru"][i % 5],
             source: sources[[0, 1, 2, 0, 3, 1, 0, 4, 2, 1, 0, 3][i % 12]],
             amount: 5000 + ((i * 1350) % 45000),
             audience: i % 5 ? "Customer" : "Owner",
@@ -243,10 +278,10 @@ function workspace(owner, name, demo = false) {
             w.id,
             c,
             [
-              "Call about available rooms",
-              "Confirm the property visit",
-              "Send rental options",
-              "Check visit feedback",
+              "Call about requirements",
+              "Confirm the meeting",
+              "Share package options",
+              "Review demo feedback",
               "Discuss the final offer",
             ][i],
             today(i === 4 ? 1 : 0) +
@@ -260,10 +295,10 @@ function workspace(owner, name, demo = false) {
             c,
             "Note",
             [
-              "Two vacant rooms near Sehore College.",
-              "Prefers a visit after work.",
-              "Looking near MP Nagar, budget ₹12,000.",
-              "Visited a furnished studio.",
+              "Interested in a service package for a team of five.",
+              "Prefers a meeting after work.",
+              "Requested a quote within ₹12,000.",
+              "Completed the product demo.",
               "Ready to discuss the deposit.",
             ][i],
             at,
@@ -274,7 +309,7 @@ function workspace(owner, name, demo = false) {
   return w.id;
 }
 const rates = new Map();
-app.use("/api", express.json({ limit: "8mb" }), (req, res, next) => {
+app.use("/api", express.json({ limit: "18mb" }), (req, res, next) => {
   res.set("Cache-Control", "no-store");
   if (req.method === "POST")
     check(
@@ -320,7 +355,7 @@ app.post("/api/access", (req, res) => {
   transaction(() => {
     let owner = id(),
       wid;
-    if (action === "demo") wid = workspace(owner, "Mango Realty", true);
+    if (action === "demo") wid = workspace(owner, "Mango Studio", true);
     else {
       check(
         email.includes("@") && password.length >= 10 && password.length <= 256,
@@ -371,12 +406,28 @@ app.post("/api/access", (req, res) => {
     })
     .json({});
 });
+const flow = setup({
+  app,
+  db,
+  one,
+  all,
+  run,
+  requireUser,
+  clean,
+  check,
+  log,
+  task,
+  next,
+  transaction,
+  now,
+});
 app.get("/api/state", (req, res) => {
   if (!req.session) return res.json(null);
   const w = requireUser(req),
     from = (t) => all("SELECT * FROM " + t + " WHERE w=?", w.id);
   res.json({
     w,
+    ...flow.state(w),
     spaces: all("SELECT id,name FROM workspaces WHERE owner=?", w.owner),
     contacts: all(
       "SELECT * FROM contacts WHERE w=? ORDER BY created DESC,rowid DESC",
@@ -389,7 +440,7 @@ app.get("/api/state", (req, res) => {
       w.id,
     ),
     events: all(
-      "SELECT * FROM events WHERE w=? AND kind='Note' ORDER BY at DESC",
+      "SELECT id,c,body,at,folder,tags,pinned,filename,mime FROM events WHERE w=? AND kind='Note' ORDER BY pinned DESC,at DESC",
       w.id,
     ),
   });
@@ -397,7 +448,7 @@ app.get("/api/state", (req, res) => {
 app.get("/api/history/:c", (req, res) =>
   res.json(
     all(
-      "SELECT * FROM events WHERE w=? AND c=? ORDER BY at DESC,rowid DESC",
+      "SELECT id,c,kind,body,at,filename,mime FROM events WHERE w=? AND c=? ORDER BY at DESC,rowid DESC",
       requireUser(req).id,
       req.params.c,
     ),
@@ -429,6 +480,11 @@ app.post("/api/enquiry/:id", (req, res) => {
           "Activity",
           "WhatsApp invitation requested on the form. Confirm permission with this existing contact before enabling it.",
         );
+      run(
+        "UPDATE contacts SET lastStatus='Replied',lastAt=?,draft='' WHERE id=?",
+        now(),
+        c,
+      );
       const stage = existing.stage || "New";
       run(
         "UPDATE contacts SET stage=?,updated=?,version=version+1 WHERE w=? AND id=?",
@@ -535,6 +591,25 @@ app.post("/api/action", (req, res) => {
             );
             next(w.id, c.id, stage, w.delay);
           }
+          if (p.tags !== undefined)
+            run(
+              "UPDATE contacts SET tags=? WHERE id=?",
+              clean(p.tags, 400),
+              c.id,
+            );
+          if (p.marketing !== undefined || mobile !== c.phone) {
+            const allow =
+              mobile === c.phone && (p.marketing === true || p.marketing === 1);
+            if (+allow !== c.marketing) {
+              run("UPDATE contacts SET marketing=? WHERE id=?", +allow, c.id);
+              log(
+                w.id,
+                c.id,
+                "Consent",
+                allow ? "Campaigns allowed" : "Campaigns disabled",
+              );
+            }
+          }
           if (consent !== c.consent)
             log(
               w.id,
@@ -571,64 +646,6 @@ app.post("/api/action", (req, res) => {
           );
           break;
         }
-        case "revise": {
-          const n = one(
-            "SELECT * FROM events WHERE w=? AND id=? AND kind='Note'",
-            w.id,
-            p.id,
-          );
-          check(
-            n && n.body === p.previous,
-            "Note changed. Reopen before editing.",
-            409,
-          );
-          check(clean(p.body));
-          run(
-            "UPDATE events SET body=? WHERE w=? AND id=?",
-            clean(p.body, 4000),
-            w.id,
-            n.id,
-          );
-          log(w.id, n.c, "Activity", "Note edited");
-          break;
-        }
-        case "note":
-        case "task": {
-          const body = clean(p.body, 4000);
-          if (!p.id && a === "note") {
-            check(body && !p.due, "Select a contact to schedule a follow-up.");
-            log(w.id, null, "Note", body);
-            break;
-          }
-          const c = contact();
-          check(body);
-          if (a === "note") log(w.id, c.id, "Note", body);
-          if (a === "task" || p.due) {
-            task(w.id, c.id, body, p.due);
-            log(
-              w.id,
-              c.id,
-              "Task",
-              body +
-                " · " +
-                new Date(p.due).toLocaleString("en-IN", {
-                  timeZone: "Asia/Kolkata",
-                }),
-            );
-          }
-          break;
-        }
-        case "done": {
-          const t = one(
-            "SELECT * FROM tasks WHERE w=? AND id=? AND status='Open'",
-            w.id,
-            p.id,
-          );
-          check(t);
-          run("UPDATE tasks SET status='Done' WHERE id=?", p.id);
-          log(w.id, t.c, "Completed", t.title);
-          break;
-        }
         case "import": {
           check(
             Array.isArray(p.rows) && p.rows.length <= 10000,
@@ -640,28 +657,19 @@ app.post("/api/action", (req, res) => {
               (r) => r.phone,
             ),
           );
-          const stmt = sql(
-            "INSERT INTO contacts VALUES(?,?,?,?,?,?,?,NULL,'Import',0,?,?,1)",
-          );
-          const addConsent = sql(
-            "INSERT INTO events VALUES(?,?,?,'Consent','Permission marked Yes on import',?)",
-          );
           const at = now();
-          for (const r of out.added) {
-            const c = id();
-            stmt.run(
-              c,
-              w.id,
-              clean(r.name),
-              r.phone,
-              clean(r.city),
-              p.audience === "Owner" ? "Owner" : "Customer",
-              +r.consent,
-              at,
+          for (const r of out.added)
+            add(
+              w,
+              {
+                ...r,
+                phone: "+" + r.phone,
+                audience: p.audience,
+                source: "Import",
+              },
+              "New",
               at,
             );
-            if (r.consent) addConsent.run(id(), w.id, c, at);
-          }
           return {
             added: out.added.length,
             invalid: out.invalid,
@@ -779,7 +787,7 @@ app.post("/api/action", (req, res) => {
           break;
         }
         default:
-          check(false);
+          return flow.action(w, p, contact);
       }
       return { ok: true };
     }),

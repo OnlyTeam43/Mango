@@ -48,6 +48,18 @@ import Papa from "papaparse";
 import QRCode from "qrcode";
 import "@fontsource-variable/inter";
 import "./styles.css";
+import "./work.css";
+import { Wrench, Sparkles } from "lucide-react";
+import {
+  Personal,
+  Tasks,
+  Notes,
+  NoteEditor,
+  TaskEditor,
+  Brain,
+  Monga,
+  Hub,
+} from "./work";
 import { stages, sources, closed, batch, matches, today, vcards } from "./core";
 const menus = [
   "Overview",
@@ -57,6 +69,7 @@ const menus = [
   "Tasks",
   "Notes",
   "WhatsApp",
+  "Tools",
   "Settings",
 ];
 const icons = [
@@ -67,6 +80,7 @@ const icons = [
   CheckSquare,
   NotebookPen,
   MessageCircle,
+  Wrench,
   Settings,
 ];
 const palette = [
@@ -101,6 +115,7 @@ async function api(path, data) {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(data),
+          keepalive: data.status === "Opened",
         }
       : {},
   );
@@ -165,7 +180,17 @@ function Dialog({ title, close, children }) {
       className="veil"
       onMouseDown={(e) => e.target === e.currentTarget && close()}
     >
-      <section role="dialog" className="dialog">
+      <section
+        role="dialog"
+        className={
+          "dialog " +
+          (title === "Personal workspace"
+            ? "wide"
+            : title === "Monga"
+              ? "ai-dialog"
+              : "")
+        }
+      >
         <div className="between">
           <h2>{title}</h2>
           <button aria-label="Close" className="plain" onClick={close}>
@@ -236,7 +261,12 @@ function Access({ reload, enquiry }) {
             {enquiry ? (
               <>
                 <Field label="Your name" name="name" required />
-                <Field label="Indian mobile" name="phone" type="tel" required />
+                <Field
+                  label="Mobile (+country code)"
+                  name="phone"
+                  type="tel"
+                  required
+                />
                 <Field label="City" name="city" />
                 <Field label="What do you need?">
                   <textarea name="note" required />
@@ -574,12 +604,13 @@ function Importer({ contacts, act }) {
   return (
     <div className="stack">
       <p>
-        CSV or Excel (.xlsx) · up to 10,000 Indian mobile numbers. Use Yes only
-        for documented permission to receive group invitations.
+        CSV or Excel (.xlsx) · up to 10,000 mobile numbers. Each new number
+        creates a lead and follow-up. Enter Yes only with documented permission.
+        Consent covers group invites and Marketing covers campaigns.
       </p>
       <a
         download="Mango-contacts.csv"
-        href="data:text/csv;charset=utf-8,Name%2CPhone%2CCity%2CConsent%0A"
+        href="data:text/csv;charset=utf-8,Name%2CPhone%2CCity%2CConsent%2CMarketing%2CNote%0A"
       >
         Download CSV template ↓
       </a>
@@ -587,7 +618,11 @@ function Importer({ contacts, act }) {
         Download Excel template ↓
       </a>
       <Field label="Contact type">
-        <Select values={["Customer", "Owner"]} value={audience} set={role} />
+        <Select
+          values={["Customer", "Owner", "Partner", "Business", "Other"]}
+          value={audience}
+          set={role}
+        />
       </Field>
       <input
         type="file"
@@ -604,13 +639,21 @@ function Importer({ contacts, act }) {
             invalid
           </b>
           <p>
-            {out.added.filter((c) => c.consent).length} with permission.
-            Importing does not send messages or create deals.
+            {out.added.filter((c) => c.consent).length} with invite permission ·{" "}
+            {out.added.filter((c) => c.marketing).length} with campaign
+            permission. Each new contact starts a lead and a follow-up. No
+            messages will be sent.
           </p>
           <button
             disabled={!out.added.length}
             className="primary"
-            onClick={() => act({ action: "import", rows: out.added, audience })}
+            onClick={() =>
+              act({
+                action: "import",
+                rows: out.added.map((r) => ({ ...r, phone: "+" + r.phone })),
+                audience,
+              })
+            }
           >
             Import {out.added.length} contacts
           </button>
@@ -658,6 +701,19 @@ function App() {
     [groupId, group] = useState(""),
     [consent, permission] = useState(false);
   const [editing, edit] = useState(null);
+  const [limits, setLimits] = useState({});
+  const [wa, setWa] = useState("Personal messaging"),
+    [initial, prepare] = useState({}),
+    [marketing, setMarketing] = useState(false);
+  const historyToken = useRef(0);
+  function reloadHistory(x) {
+    const seq = ++historyToken.current;
+    api("history/" + x.id)
+      .then((a) => {
+        if (seq === historyToken.current) logs(a);
+      })
+      .catch((e) => error(e.message));
+  }
   const enquiry = new URLSearchParams(location.search).get("enquiry");
   const timer = useRef(),
     boot = useRef(false);
@@ -675,6 +731,7 @@ function App() {
   }
   function go(i) {
     view(i);
+    if (i === 6) setWa("Personal messaging");
     find("");
     choose("All stages");
     move(0);
@@ -693,6 +750,7 @@ function App() {
   }
   useEffect(() => {
     if (enquiry || boot.current) return;
+    if (location.search.includes("tasks=1")) view(4);
     boot.current = true;
     load(!sessionStorage.getItem("signedOut")).catch((e) => {
       set(null);
@@ -793,16 +851,55 @@ function App() {
     }
   }
   function inspect(x) {
+    if (!x) return;
     pick(x.id);
-    shift(x.stage || "");
-    permission(!!x.consent);
     logs([]);
-    open("Contact details");
-    api("history/" + x.id)
-      .then(logs)
-      .catch((e) => error(e.message));
+    open("Personal workspace");
+    reloadHistory(x);
   }
-  async function act(p) {
+  function editContact(x) {
+    pick(x.id);
+    shift(x.stage);
+    permission(!!x.consent);
+    setMarketing(!!x.marketing);
+    open("Contact details");
+  }
+  const ui = {
+    db,
+    api,
+    map,
+    inspect,
+    editContact,
+    reloadHistory,
+    note,
+    act,
+    busy,
+    go,
+    ask: (p) => api("monga", { ...p, workspace: w.id }),
+    newNote: (x) => {
+      edit(null);
+      pick(x?.id || "");
+      open("Add note");
+    },
+    editNote: (e) => {
+      edit(e);
+      pick(e.c || "");
+      open("Edit note");
+    },
+    newTask: (x) => {
+      pick(x?.id || "");
+      open("Add task");
+    },
+    monga: (c, prompt = "", file) => {
+      prepare({ c, prompt, file });
+      open("Monga");
+    },
+    manual: (c) => {
+      prepare({ c, manual: true });
+      open("Monga");
+    },
+  };
+  async function act(p, after = "close") {
     if (busy) return;
     wait(true);
     error("");
@@ -810,9 +907,15 @@ function App() {
       let out = await api("action", { ...p, workspace: w.id });
       const updated = await load();
       close();
-      if (p.action === "import") {
-        go(3);
-        note(out.added + " contacts imported");
+      if (after === "lead") {
+        const target = updated.contacts.find(
+          (x) => x.id === (p.contactId || p.changes?.[0]?.id || p.id),
+        );
+        if (target) inspect(target);
+        note("Changes saved");
+      } else if (p.action === "import") {
+        go(1);
+        note(out.added + " leads created");
       } else if (p.action === "queue")
         note(out.added + " invitations queued. Nothing sent.");
       else if (p.action === "group") {
@@ -839,6 +942,7 @@ function App() {
   function add() {
     pick("");
     shift("New");
+    setMarketing(false);
     permission(false);
     open("New lead");
   }
@@ -933,7 +1037,10 @@ function App() {
             aria-label={"Complete " + t.title}
             onClick={() => act({ action: "done", id: t.id })}
           />
-          <button className="clear" onClick={() => inspect(map.get(t.c))}>
+          <button
+            className="clear"
+            onClick={() => (t.c ? inspect(map.get(t.c)) : go(4))}
+          >
             <b>{t.title}</b>
             <small>{map.get(t.c)?.name}</small>
           </button>
@@ -964,7 +1071,7 @@ function App() {
             {(i === 0 || i === 4) && <h5>{i ? "WORKSPACE" : "SALES"}</h5>}
             <button
               className={
-                "nav " + (i === page ? "active " : "") + (i === 7 ? "push" : "")
+                "nav " + (i === page ? "active " : "") + (i === 8 ? "push" : "")
               }
               onClick={() => go(i)}
             >
@@ -1036,10 +1143,11 @@ function App() {
                     }),
                     "Manage enquiries from first contact to closing.",
                     "Move deals through your sales process.",
-                    "Manage customers and property owners.",
+                    "Manage contacts across your business.",
                     "Your upcoming work in India time.",
                     "Workspace notes and contact history.",
-                    "Organise permission-based invitations without saving numbers.",
+                    "Manage conversations, reusable pitches and group invitations.",
+                    "A home for your future business utilities.",
                     "Manage your business and automation defaults.",
                   ][page]
                 }
@@ -1068,7 +1176,7 @@ function App() {
                   Enquiry form
                 </button>
               )}
-              {page !== 7 && (
+              {page < 7 && (page !== 6 || wa === "Groups") && (
                 <button
                   className="primary"
                   onClick={() =>
@@ -1077,7 +1185,7 @@ function App() {
                       : page === 4
                         ? createTask()
                         : page === 5
-                          ? createTask(null, "Add note")
+                          ? ui.newNote()
                           : add()
                   }
                 >
@@ -1151,7 +1259,7 @@ function App() {
                         </span>
                         <b>{cash(money(items))}</b>
                       </div>
-                      {items.map((x) => (
+                      {items.slice(0, limits[s] || 40).map((x) => (
                         <section key={x.id}>
                           <button className="clear" onClick={() => inspect(x)}>
                             <Person c={x} />
@@ -1165,69 +1273,41 @@ function App() {
                             value={s}
                             set={(stage) => {
                               if (stage === "Lost") {
-                                inspect(x);
+                                editContact(x);
                                 shift(stage);
-                              } else act({ ...x, action: "edit", stage });
+                              } else
+                                act({
+                                  ...x,
+                                  phone: x.phone ? "+" + x.phone : "",
+                                  action: "edit",
+                                  stage,
+                                });
                             }}
                           />
                         </section>
                       ))}
+                      {items.length > (limits[s] || 40) && (
+                        <button
+                          onClick={() =>
+                            setLimits({
+                              ...limits,
+                              [s]: (limits[s] || 40) + 40,
+                            })
+                          }
+                        >
+                          Show more
+                        </button>
+                      )}
                     </div>
                   );
                 })}
               </div>
             </>
           )}
-          {page === 4 && (
-            <section className="listing">
-              <div className="between">
-                <h2>Open tasks · {tasks.length}</h2>
-                {search}
-              </div>
-              {taskList(tasks.filter((t) => matchesSearch(map.get(t.c))))}
-            </section>
-          )}
-          {page === 5 && (
-            <>
-              <div className="search">
-                <Search />
-                <input
-                  value={q}
-                  placeholder="Search notes or contacts"
-                  onChange={(e) => find(e.target.value)}
-                />
-              </div>
-              <div className="cards">
-                {events
-                  .filter(
-                    (e) =>
-                      matchesSearch(map.get(e.c)) ||
-                      e.body.toLowerCase().includes(q.toLowerCase()),
-                  )
-                  .map((e) => (
-                    <section
-                      key={e.id}
-                      onClick={() => {
-                        edit(e);
-                        open("Edit note");
-                      }}
-                    >
-                      {e.c ? (
-                        <Person c={map.get(e.c)} />
-                      ) : (
-                        <b>Workspace note</b>
-                      )}
-                      <p>{e.body}</p>
-                      <small>
-                        {date(e.at)} · {time(e.at)}
-                      </small>
-                    </section>
-                  ))}
-              </div>
-              {!events.length && <p>Add your first note to a contact.</p>}
-            </>
-          )}
-          {page === 6 && (
+          {page === 4 && <Tasks ui={ui} />}
+          {page === 5 && <Notes ui={ui} />}
+          {page === 6 && <Hub ui={ui} tab={wa} set={setWa} />}
+          {page === 6 && wa === "Groups" && (
             <>
               <section className="pad">
                 <h2>WhatsApp invitations</h2>
@@ -1274,9 +1354,10 @@ function App() {
                       invitations
                     </p>
                     <p>
-                      {eligible.length} additional contacts with permission.
-                      Each pending invitation reserves one place in Mango. Check
-                      the group in WhatsApp before sending.
+                      {eligible.length} additional contacts with invite
+                      permission. Each pending invitation reserves
+                      one place in Mango. Check the group in WhatsApp before
+                      sending.
                     </p>
                     <button
                       className="primary"
@@ -1399,7 +1480,15 @@ function App() {
             </>
           )}
           {page === 7 && (
+            <section className="pad">
+              <Wrench />
+              <h2>Tools</h2>
+              <p>New tools will appear here when enabled for your business.</p>
+            </section>
+          )}
+          {page === 8 && (
             <div className="cards">
+              <Brain key={w.id} ui={ui} />
               <section className="pad">
                 <h2>Sales automation</h2>
                 <p>
@@ -1446,8 +1535,24 @@ function App() {
           )}
         </article>
       </main>
+      <button
+        className="monga-fab"
+        aria-label="Open Monga"
+        onClick={() => ui.monga()}
+      >
+        <Sparkles />
+        Monga
+      </button>
       {modal && (
-        <Dialog title={modal} close={close}>
+        <Dialog key={modal + selected} title={modal} close={close}>
+          {modal === "Personal workspace" && c && (
+            <Personal key={c.version} ui={ui} c={c} history={history} />
+          )}
+          {modal === "Monga" && <Monga ui={ui} initial={initial} />}
+          {modal === "Add task" && <TaskEditor ui={ui} selected={selected} />}
+          {["Add note", "Edit note"].includes(modal) && (
+            <NoteEditor ui={ui} selected={selected} item={editing} />
+          )}
           {modal === "Account" && (
             <div className="stack">
               <p>
@@ -1459,6 +1564,8 @@ function App() {
                 className="primary"
                 onClick={async () => {
                   await api("access", { action: "logout" });
+                  for (const k of Object.keys(sessionStorage))
+                    if (k.startsWith("note/")) sessionStorage.removeItem(k);
                   sessionStorage.setItem("signedOut", "1");
                   go(0);
                   set(null);
@@ -1544,6 +1651,9 @@ function App() {
                     <option value="">All types</option>
                     <option>Customer</option>
                     <option>Owner</option>
+                    <option>Partner</option>
+                    <option>Business</option>
+                    <option>Other</option>
                   </select>
                 </Field>
               </div>
@@ -1571,6 +1681,7 @@ function App() {
                     ...p,
                     stage,
                     consent,
+                    marketing,
                     action: isEdit ? "edit" : "lead",
                     id: c?.id,
                     version: c?.version,
@@ -1585,11 +1696,14 @@ function App() {
                 />
                 <div className="pair">
                   <Field
-                    label="Mobile · India"
+                    label="Mobile (+country code)"
                     type="tel"
                     name="phone"
-                    defaultValue={c?.phone}
-                    onChange={() => permission(false)}
+                    defaultValue={c?.phone ? "+" + c.phone : ""}
+                    onChange={() => {
+                      permission(false);
+                      setMarketing(false);
+                    }}
                   />
                   <Field label="City" name="city" defaultValue={c?.city} />
                 </div>
@@ -1598,6 +1712,9 @@ function App() {
                     <select name="audience" defaultValue={c?.audience}>
                       <option>Customer</option>
                       <option>Owner</option>
+                      <option>Partner</option>
+                      <option>Business</option>
+                      <option>Other</option>
                     </select>
                   </Field>
                   <Field
@@ -1645,106 +1762,24 @@ function App() {
                   />
                   Permission recorded for WhatsApp group invitations
                 </label>
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={marketing}
+                    onChange={(e) => setMarketing(e.target.checked)}
+                  />
+                  Separate permission for WhatsApp campaigns
+                </label>
+                <Field
+                  label="Tags (comma separated)"
+                  name="tags"
+                  defaultValue={c?.tags}
+                />
                 <button disabled={busy} className="primary">
                   {isEdit ? "Save changes" : "Create lead"}
                 </button>
               </form>
-              {isEdit && (
-                <>
-                  <div className="row">
-                    <button onClick={() => createTask(c, "Add note")}>
-                      Add note
-                    </button>
-                    <button onClick={() => createTask(c)}>Add task</button>
-                  </div>
-                  <h2>Activity history</h2>
-                  {history
-                    .filter((x) => x.c === c.id)
-                    .map((x) => (
-                      <div className="event" key={x.id}>
-                        <small>
-                          {x.kind} · {date(x.at)} · {time(x.at)}
-                        </small>
-                        <p>{x.body}</p>
-                      </div>
-                    ))}
-                </>
-              )}
             </>
-          )}
-          {modal === "Edit note" && (
-            <form
-              onSubmit={submit((p) =>
-                act({
-                  ...p,
-                  action: "revise",
-                  id: editing.id,
-                  previous: editing.body,
-                }),
-              )}
-            >
-              <Field label="Note">
-                <textarea
-                  name="body"
-                  maxLength={4000}
-                  required
-                  defaultValue={editing.body}
-                />
-              </Field>
-              {editing.c && (
-                <button
-                  type="button"
-                  onClick={() => inspect(map.get(editing.c))}
-                >
-                  Open contact
-                </button>
-              )}
-              <button className="primary">Save note</button>
-            </form>
-          )}
-          {["Add note", "Add task"].includes(modal) && (
-            <form
-              onSubmit={submit((p) =>
-                act({
-                  ...p,
-                  action: modal === "Add note" ? "note" : "task",
-                  due: p.due ? p.due + ":00+05:30" : "",
-                }),
-              )}
-            >
-              <Field label="Contact">
-                <select
-                  name="id"
-                  required={modal === "Add task"}
-                  defaultValue={c?.id || ""}
-                >
-                  <option value="">
-                    {modal === "Add task" ? "Choose contact" : "Workspace note"}
-                  </option>
-                  {contacts.map((x) => (
-                    <option key={x.id} value={x.id}>
-                      {x.name} · {x.phone || x.city}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              <Field label={modal === "Add task" ? "Task" : "Note"}>
-                <textarea name="body" required />
-              </Field>
-              <Field
-                label={
-                  modal === "Add note"
-                    ? "Also schedule a task (optional, IST)"
-                    : "Due time (IST)"
-                }
-                name="due"
-                type="datetime-local"
-                required={modal === "Add task"}
-              />
-              <button disabled={busy} className="primary">
-                Save
-              </button>
-            </form>
           )}
           {err && <p className="error">{err}</p>}
         </Dialog>

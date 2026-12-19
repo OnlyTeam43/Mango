@@ -1,27 +1,44 @@
-# Mango Business OS
+# Mango business workspace
 
-A tablet-friendly pilot with business workspaces, a lead pipeline, an enquiry form, notes, follow-ups and WhatsApp invitation preparation. This independent rebuild lives on rebuild/business-os. The previous product remains on main. There is no migration from the old product.
+A tablet-first pilot for one owner managing multiple businesses. City is free text, with Indian rupees, IST scheduling and Indian local phone numbers as defaults. Include the international calling code with a leading + for other countries.
 
 ## Run
 
-Use Node 24 with npm. Run npm ci, npm run build and npm start. Default port is 3000. Set PORT or DB_PATH for a different port or SQLite path. Keep the database on durable local storage. Use one server process. Run npm test for the isolated API tests. After building, run node tests/tablet.mjs with Chromium installed at /usr/bin/chromium or set CHROMIUM_PATH. It uses a disposable database and never sends WhatsApp messages.
+Use Node.js 24 or later. From this directory run
 
-## Pilot workflow
+```sh
+npm ci
+npm run build
+npm start
+```
 
-The first visit starts a sample workspace. Use fictional information there. Tap Demo workspace and leave demo to register. Account workspaces start empty. Use the business switcher in the side menu to create or switch businesses. Each account owns its workspaces. There are no shared seats or role management in this version.
+Open http://localhost:3000. The first visit starts a sample business. Choose **Demo workspace → Leave demo · Sign in or register** to create an account. Demo access expires with its session. Use fictional data in the demo.
 
-Create a lead manually or open Leads → Enquiry form. In the private preview, customers cannot open the form. A customer-accessible deployment is required for that. The web form stores enquiries before returning success. Repeated submissions with the same reference are idempotent. A fresh enquiry from an existing number adds a note. For existing contacts, review any new permission request in Activity history. Each new or advanced lead gets a timed task. The delay is configurable in Settings. Marking Won or Lost closes open tasks. Tasks are in-app records, not background notifications. Won value is recorded deal value, not confirmed payment. Dashboard statistics group leads by creation date and use their current stages. Times use Asia/Kolkata.
+## Daily work
 
-Notes can be personal or attached to one contact. Choose a note to edit it. Add a time to a contact note to create a separate task. Imported contacts stay outside deals until promoted through their stage field.
+- Create a lead from Leads, share the enquiry form with people who can access this server, or import an Excel or CSV file. The template is in public/Mango-Contacts.xlsx. Each valid new number creates one contact, pipeline lead and follow-up. Up to 10,000 rows per file and 5 MB. Mark Consent for group invitations and Marketing for campaigns independently, only with permission.
+- Open a person from Leads, Contacts, Tasks or Pipeline. Call, WhatsApp and SMS shortcuts open the installed app when available. Record the result and paste or summarise the reply. Saving a confirmed sent message schedules checks by default after two and seven days. Recording a reply replaces those checks. A date specified with an update takes priority. Moving a deal to Won or Lost closes all open tasks for that lead.
+- Save notes privately within the business or assign them to a lead. Text drafts are kept in the current tab. Attachments up to 8 MB each are stored in SQLite. Use slash-separated folder paths. Review scheduled work under Tasks. Web Push requires a running server, an active session, HTTPS or localhost, permission and a compatible browser. Enable reminders for the current business on each device.
+- WhatsApp provides a personal message list, template library, scheduled manual campaign queues and invitation tracking. Mango cannot read WhatsApp, verify delivery, sync members or send in the background. Confirm actual outcomes manually. The group planner reserves places up to 1,024 including admins. Check the actual group limit and count in WhatsApp.
 
-## Groups
+## Monga
 
-Open WhatsApp → Import. Use public/Mango-Contacts.xlsx or CSV with Name, Phone, City and Consent. Import customers and owners separately. Use Yes only for documented permission to receive WhatsApp group invitations. Indian mobile numbers only. Maximum 10,000 rows and 5 MB per file. Duplicate numbers are skipped. Existing contacts are not silently opted in.
+In a registered account use **Settings → Monga Brain** to enter a Google Gemini API key and define services, communication style, rules and approved corrections. Without a key the app offers local reports, recent activity and template drafts. Saved preferences and approved lead memory are included as context in later requests. This does not train a model.
 
-Create the group in WhatsApp, paste the current invitation link into Add group, and record the member count including admins. Links and QR codes can be forwarded. Enable participant approval in WhatsApp if appropriate. Set the city and audience filter. Prepare invitations queues eligible contacts and reserves space up to 1,024, accounting for entered membership and pending invitations in that group. It does not reserve real seats in WhatsApp. Check the actual limit in your app. The same person may qualify for more than one group. Review before inviting.
+AI actions send relevant context and selected files to Google. Only submit data you have permission to share. File-only transcription and note summary omit the CRM context. For a selected lead Monga uses recent history and memory. Business-wide prompts include totals, up to 25 matching leads and up to 30 tasks. Matching personal notes require opt-in. Check amounts, dates and drafts before approving. AI suggestions do not independently send messages or edit records. Review usage in Monga Brain.
 
-Open chat prepares a wa.me message without saving the number. Send it yourself and then mark it sent. Confirm a join only after checking WhatsApp. Confirming increases the local count, so avoid also counting the same join manually. Reconcile actual counts after updating invitations. Skip declined invitations. Updating a contact's permission removes queued invitations. The optional VCF contains eligible queued contacts only. Import it through a compatible contacts app to save those numbers together. Protect and remove downloaded contact files when no longer needed.
+## Operations and testing
 
-## Boundaries
+The React/Vite app is served by Express. The server creates and migrates data/mango.sqlite by default. Back up SQLite consistently and retain data/monga.key and data/push.key securely. Keep these files out of source control. A lost encryption key prevents reading saved Gemini keys.
 
-This preview uses local SQLite storage and cookie sessions. It has no live WhatsApp/Instagram provider, automatic group read/write, automated messaging, payment processing, subscriptions, AI or legacy Android/extension integration. Do not expose the pilot as a public SaaS without deployment security review, form abuse controls, account verification/recovery, retention and deletion tools, tested backup and restore, and a durable hosting plan.
+Optional environment variables include PORT, DB_PATH, VAPID_SUBJECT (a contact mailto URI), GEMINI_MODEL (default gemini-2.5-flash), and GEMINI_API_KEY (server fallback shared by registered workspaces, with costs billed to that key). Prefer workspace keys on shared servers.
+
+```sh
+npm test
+node tests/tablet.mjs
+node tests/walkthrough.mjs
+```
+
+Build before browser tests. Set CHROMIUM_PATH if Chromium is not at /usr/bin/chromium. Tests use temporary in-memory databases and a mocked Gemini response. They do not send messages or test live device push.
+
+This is a private pilot. The Tools tab is reserved for later work. Branded holiday campaigns, public subscription billing and production hosting remain future work.
