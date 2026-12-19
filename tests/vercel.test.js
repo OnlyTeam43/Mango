@@ -116,6 +116,43 @@ test("Google PKCE, Supabase session and owner snapshot survive independent reque
   );
   assert.equal((await (await request("/api/state")).json()).contacts.length, 2);
   assert.equal(row.state.contacts.length, 1);
+  process.env.MANGO_ENCRYPTION_KEY = "test-only-encryption";
+  const workspace = state.w.id,
+    apiKey = "test-workspace-key";
+  assert.equal(
+    (await request("/api/action", { workspace, action: "brain", apiKey }))
+      .status,
+    200,
+  );
+  const saved = await (await request("/api/state")).json();
+  assert.equal(saved.hasWorkspaceKey, true);
+  assert.ok(!JSON.stringify([saved, row]).includes(apiKey));
+  const original = globalThis.fetch;
+  let checked = false;
+  t.mock.method(globalThis, "fetch", (url, options) => {
+    if (!String(url).startsWith("https://generativelanguage.googleapis.com/"))
+      return original(url, options);
+    checked = true;
+    assert.equal(options.headers["x-goog-api-key"], apiKey);
+    assert.equal(options.body, undefined);
+    return Promise.resolve(new Response("{}"));
+  });
+  assert.equal((await request("/api/gemini-check", { workspace })).status, 200);
+  assert.ok(checked);
+  assert.equal(
+    (
+      await request("/api/action", {
+        workspace,
+        action: "brain",
+        disconnect: true,
+      })
+    ).status,
+    200,
+  );
+  assert.equal(
+    (await (await request("/api/state")).json()).hasWorkspaceKey,
+    false,
+  );
   cookies.clear();
   assert.equal((await request("/api/history/a")).status, 401);
 });

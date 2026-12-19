@@ -991,6 +991,132 @@ export function Notes({ ui }) {
     </>
   );
 }
+export function ApiKeySettings({ ui }) {
+  const { w, hasWorkspaceKey, aiReady, model } = ui.db;
+  const [value, setValue] = useState(""),
+    [checking, setChecking] = useState(false),
+    [message, setMessage] = useState(""),
+    [remove, confirmRemove] = useState(false);
+  const key = value.trim();
+  const busy = ui.busy || checking;
+  async function save(disconnect = false) {
+    if (
+      await ui.act({
+        action: "brain",
+        apiKey: disconnect ? "" : key,
+        disconnect,
+      })
+    ) {
+      setValue("");
+      confirmRemove(false);
+      setMessage(
+        disconnect ? "Workspace key removed." : "API key saved securely.",
+      );
+    }
+  }
+  async function test() {
+    setChecking(true);
+    setMessage("");
+    try {
+      await ui.api("gemini-check", { workspace: w.id, apiKey: key });
+      setMessage(
+        key
+          ? "Gemini model available. Save the key to use it."
+          : "Gemini model available.",
+      );
+    } catch (e) {
+      setMessage(e.message);
+    } finally {
+      setChecking(false);
+    }
+  }
+  return (
+    <section className="pad" style={{ gridColumn: "1 / -1" }}>
+      <div className="between wrap">
+        <h2>
+          <Sparkles /> AI API key
+        </h2>
+        <span className="badge s2">
+          {hasWorkspaceKey
+            ? "Workspace key saved"
+            : aiReady
+              ? "Server key configured"
+              : "No key saved"}
+        </span>
+      </div>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (key && !busy) save();
+        }}
+      >
+        <label>
+          Gemini API key
+          <input
+            type="password"
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            maxLength={300}
+            value={value}
+            disabled={busy}
+            onChange={(e) => {
+              setValue(e.target.value);
+              setMessage("");
+              confirmRemove(false);
+            }}
+            placeholder={
+              hasWorkspaceKey
+                ? "Paste a replacement key"
+                : "Paste your Google Gemini API key"
+            }
+          />
+        </label>
+        <small>
+          Encrypted for {w.name}. The saved key stays hidden.{" "}
+          <a
+            href="https://aistudio.google.com/apikey"
+            target="_blank"
+            rel="noreferrer"
+          >
+            Get a key in Google AI Studio ↗
+          </a>
+        </small>
+        <div className="row wrap">
+          <button className="primary" disabled={busy || !key}>
+            {hasWorkspaceKey ? "Replace API key" : "Save API key"}
+          </button>
+          <button
+            type="button"
+            disabled={busy || (!key && !aiReady)}
+            onClick={test}
+          >
+            {checking ? "Checking…" : "Test connection"}
+          </button>
+          {hasWorkspaceKey && !key && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => confirmRemove(!remove)}
+            >
+              {remove ? "Cancel" : "Remove key"}
+            </button>
+          )}
+          {remove && (
+            <button type="button" disabled={busy} onClick={() => save(true)}>
+              Confirm removal
+            </button>
+          )}
+        </div>
+        <small>
+          Test connection checks access to {model} without sending any lead
+          data.
+        </small>
+        {message && <div role="status">{message}</div>}
+      </form>
+    </section>
+  );
+}
 export function Brain({ ui }) {
   const { brain: s, aiReady, model, decisions, tokens, w } = ui.db;
   return (
@@ -1020,21 +1146,6 @@ export function Brain({ ui }) {
           }),
         )}
       >
-        <label>
-          Gemini API key
-          <input
-            type="password"
-            autoComplete="off"
-            name="apiKey"
-            placeholder="Leave blank to keep the current key"
-          />
-        </label>
-        {aiReady && (
-          <label className="check">
-            <input type="checkbox" name="disconnect" />
-            Remove workspace key
-          </label>
-        )}
         <small>
           When connected, asking Monga sends relevant CRM context and any file
           you select for analysis to Google. Only use data you have permission

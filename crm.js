@@ -211,7 +211,10 @@ CREATE INDEX IF NOT EXISTS task_contact ON tasks(w,c);
     if (cloud) {
       req.session = one("SELECT * FROM sessions");
       const json = res.json.bind(res);
-      if (req.method === "POST" || cloud.initial) {
+      if (
+        (req.method === "POST" && req.path !== "/gemini-check") ||
+        cloud.initial
+      ) {
         res.json = (body) => {
           if (res.statusCode >= 400) return json(body);
           cloud

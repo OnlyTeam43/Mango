@@ -23,7 +23,7 @@ Open http://localhost:3000. With Supabase configured, use Continue with Google. 
 
 ## Monga
 
-In a registered account use **Settings → Monga Brain** to enter a Google Gemini API key and define services, communication style, rules and approved corrections. Without a key the app offers local reports, recent activity and template drafts. Saved preferences and approved lead memory are included as context in later requests. This does not train a model.
+Use **Settings → AI API key** to test and save a Google Gemini API key for this business. Test connection requests model metadata from Google without sending lead data. Use Monga Brain below to define services, communication style, rules and approved corrections. Without a key the app offers local reports, recent activity and template drafts. Saved preferences and approved lead memory are included as context in later requests. This does not train a model.
 
 AI actions send relevant context and selected files to Google. Only submit data you have permission to share. File-only transcription and note summary omit the CRM context. For a selected lead Monga uses recent history and memory. Business-wide prompts include totals, up to 25 matching leads and up to 30 tasks. Matching personal notes require opt-in. Check amounts, dates and drafts before approving. AI suggestions do not independently send messages or edit records. Review usage in Monga Brain.
 

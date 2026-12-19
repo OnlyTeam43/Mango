@@ -153,6 +153,7 @@ export function setup({
         w.id,
       ),
       brain: config(w.id),
+      hasWorkspaceKey: !!brain(w.id).secret,
       aiReady: !!(brain(w.id).secret || process.env.GEMINI_API_KEY),
       model: process.env.GEMINI_MODEL || "gemini-2.5-flash",
       pushKey: pushKeys.publicKey,
@@ -199,6 +200,32 @@ export function setup({
     });
     if (!f.mime.startsWith("audio/")) res.attachment(f.filename);
     res.type(f.mime).send(Buffer.from(f.file));
+  });
+  app.post("/api/gemini-check", async (req, res) => {
+    const w = scope(req);
+    const stored = brain(w.id).secret;
+    const key =
+      clean(req.body.apiKey, 300) ||
+      (stored ? unseal(w.id, stored) : process.env.GEMINI_API_KEY);
+    check(key, "Enter a Gemini API key.");
+    const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+    const result = await fetch(
+      "https://generativelanguage.googleapis.com/v1beta/models/" +
+        encodeURIComponent(model),
+      {
+        headers: { "x-goog-api-key": key },
+        signal: AbortSignal.timeout(12000),
+        redirect: "error",
+      },
+    ).catch(() => null);
+    check(
+      result?.ok,
+      result?.status === 404
+        ? "Gemini model unavailable. Check GEMINI_MODEL."
+        : "Could not verify access. Check the key, API permissions and connectivity.",
+      502,
+    );
+    res.json({ ok: true });
   });
   app.post("/api/monga", async (req, res) => {
     const w = scope(req),

@@ -75,6 +75,17 @@ try {
   await shot("notes");
   await nav("Settings");
   await shot("brain");
+  const field = p.getByLabel("Gemini API key", { exact: true });
+  await field.fill("local-test-only");
+  await click("Save API key");
+  await p.getByText("Workspace key saved").waitFor();
+  if (await field.inputValue()) throw Error("Key not cleared");
+  await p.reload();
+  await nav("Settings");
+  await p.getByText("Workspace key saved").waitFor();
+  await click("Remove key");
+  await click("Confirm removal");
+  await p.getByText("Workspace key removed.").waitFor();
   await p.goto("http://127.0.0.1:3288/?screen=1");
   await p.getByText("Screen assistant", { exact: true }).waitFor();
   const screenshot = await p.screenshot();

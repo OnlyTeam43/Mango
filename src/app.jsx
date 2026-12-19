@@ -57,6 +57,7 @@ import {
   NoteEditor,
   TaskEditor,
   Brain,
+  ApiKeySettings,
   Monga,
   Hub,
 } from "./work";
@@ -813,6 +814,7 @@ function App() {
       prepare({ screen: true });
       open("Monga");
     }
+    if (new URLSearchParams(location.search).get("settings") === "ai") view(8);
     if (location.search.includes("tasks=1")) view(4);
     boot.current = true;
     const code = new URLSearchParams(location.search).get("code");
@@ -1582,6 +1584,7 @@ function App() {
           )}
           {page === 8 && (
             <div className="cards">
+              <ApiKeySettings key={"key" + w.id} ui={ui} />
               <Brain key={w.id} ui={ui} />
               <section className="pad">
                 <h2>Sales automation</h2>
