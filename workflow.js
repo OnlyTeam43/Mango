@@ -12,6 +12,7 @@ import { plan } from "./monga.js";
 
 export function setup({
   app,
+  cloud,
   db,
   one,
   all,
@@ -66,7 +67,7 @@ export function setup({
  CREATE INDEX IF NOT EXISTS scheduled ON tasks(status,due);
  CREATE INDEX IF NOT EXISTS activity ON events(w,c,at);
  UPDATE contacts SET stage='Meeting booked' WHERE stage='Visit booked';
- UPDATE workspaces SET name='Mango Studio' WHERE demo=1 AND name='Mango Realty';
+
  `);
     for (const row of all(
       "SELECT c.id,c.w,w.delay FROM contacts c JOIN workspaces w ON w.id=c.w WHERE c.stage IS NULL",
@@ -75,8 +76,7 @@ export function setup({
       next(row.w, row.id, "New", row.delay);
     }
   });
-  const ephemeral =
-    process.env.MANGO_SERVERLESS === "1" || process.env.DB_PATH === ":memory:";
+  const ephemeral = cloud || process.env.DB_PATH === ":memory:";
   function privateFile(name, create) {
     const path = "data/" + name;
     if (ephemeral) return create();
@@ -87,10 +87,12 @@ export function setup({
       });
     return JSON.parse(readFileSync(path, "utf8"));
   }
-  const secret = Buffer.from(
-    privateFile("monga.key", () => randomBytes(32).toString("hex")),
-    "hex",
-  );
+  const secret =
+    cloud?.key ||
+    Buffer.from(
+      privateFile("monga.key", () => randomBytes(32).toString("hex")),
+      "hex",
+    );
   const pushKeys = privateFile("push.key", () => webpush.generateVAPIDKeys());
   webpush.setVapidDetails(
     process.env.VAPID_SUBJECT || "mailto:admin@example.com",
@@ -151,10 +153,7 @@ export function setup({
         w.id,
       ),
       brain: config(w.id),
-      aiReady: !!(
-        brain(w.id).secret ||
-        (!w.demo && process.env.GEMINI_API_KEY)
-      ),
+      aiReady: !!(brain(w.id).secret || process.env.GEMINI_API_KEY),
       model: process.env.GEMINI_MODEL || "gemini-2.5-flash",
       pushKey: pushKeys.publicKey,
       decisions: all(
@@ -211,9 +210,7 @@ export function setup({
       : null;
     check(!p.id || c, "Unknown lead");
     const key = brain(w.id).secret;
-    const apiKey = key
-      ? unseal(w.id, key)
-      : !w.demo && process.env.GEMINI_API_KEY;
+    const apiKey = key ? unseal(w.id, key) : process.env.GEMINI_API_KEY;
     if (p.file) attachment(p.file);
     const result = await plan({
       all,
@@ -320,8 +317,8 @@ export function setup({
         const supplied = clean(p.apiKey, 300);
         if (supplied)
           check(
-            !w.demo,
-            "Leave demo and create a private account before configuring credentials.",
+            !cloud || cloud.key,
+            "Configure MANGO_ENCRYPTION_KEY on the server first.",
           );
         run(
           "INSERT OR REPLACE INTO brain VALUES(?,?,?)",
@@ -690,7 +687,7 @@ export function setup({
       running = false;
     }
   }
-  if (process.env.MANGO_SERVERLESS !== "1")
+  if (!cloud)
     setInterval(
       () => notify().catch(() => console.warn("Reminder check failed")),
       30000,

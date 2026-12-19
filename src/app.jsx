@@ -218,7 +218,63 @@ function Person({ c }) {
   );
 }
 const form = (e) => Object.fromEntries(new FormData(e.currentTarget));
-function Access({ reload, enquiry }) {
+function Access({ reload, enquiry, problem }) {
+  const [config, setup] = useState(null);
+  useEffect(() => {
+    if (!enquiry)
+      api("config")
+        .then(setup)
+        .catch(() =>
+          setup({
+            error: "Cannot reach the sign-in service. Refresh to retry.",
+          }),
+        );
+  }, []);
+  if (enquiry || config?.provider === "local")
+    return <EmailAccess reload={reload} enquiry={enquiry} />;
+  return (
+    <div className="center">
+      <section className="dialog" style={{ maxWidth: 410, padding: 32 }}>
+        <Logo />
+        <h1>Sign in to Mango</h1>
+        <p>
+          Use the Google account linked to your business to open your leads,
+          tasks and notes.
+        </p>
+        {!config ? (
+          <p>Checking sign-in…</p>
+        ) : (
+          <>
+            {config.error && (
+              <p role="alert" className="error">
+                {config.error}
+              </p>
+            )}
+            {(problem || location.search.includes("login=failed")) && (
+              <p className="error">
+                {problem ||
+                  "Google sign-in did not finish. Try again in this browser."}
+              </p>
+            )}
+            {config.google && (
+              <button
+                style={{ width: "100%", marginTop: 18 }}
+                className="primary"
+                onClick={() => location.assign("/api/google")}
+              >
+                Continue with Google
+              </button>
+            )}
+            {(config.error || problem) && (
+              <button onClick={() => location.reload()}>Try again</button>
+            )}
+          </>
+        )}
+      </section>
+    </div>
+  );
+}
+function EmailAccess({ reload, enquiry }) {
   const [mode, change] = useState("register"),
     [err, error] = useState(""),
     [done, finish] = useState(false),
@@ -311,9 +367,6 @@ function Access({ reload, enquiry }) {
                   {mode === "register"
                     ? "Sign in to an existing account"
                     : "Create an account"}
-                </button>
-                <button type="button" onClick={() => reload(true)}>
-                  Try sample workspace
                 </button>
               </>
             )}
@@ -739,12 +792,10 @@ function App() {
     close();
     window.scrollTo(0, 0);
   }
-  async function load(demo = false) {
-    let state = await api("state");
-    if (!state && demo) {
-      await api("access", { action: "demo" });
-      state = await api("state");
-    }
+  const [problem, reportProblem] = useState("");
+  async function load() {
+    const state = await api("state");
+    reportProblem("");
     set(state);
     return state;
   }
@@ -756,7 +807,13 @@ function App() {
     }
     if (location.search.includes("tasks=1")) view(4);
     boot.current = true;
-    load(!sessionStorage.getItem("signedOut")).catch((e) => {
+    const code = new URLSearchParams(location.search).get("code");
+    if (code) {
+      location.replace("/auth/callback?code=" + encodeURIComponent(code));
+      return;
+    }
+    load().catch((e) => {
+      reportProblem(e.message);
       set(null);
       note(e.message);
     });
@@ -792,10 +849,10 @@ function App() {
     return (
       <>
         <Access
-          reload={async (demo) => {
-            sessionStorage.removeItem("signedOut");
+          problem={problem}
+          reload={async () => {
             go(0);
-            await load(demo);
+            await load();
           }}
         />
         {toast && <div className="toast">{toast}</div>}
@@ -1098,7 +1155,7 @@ function App() {
         <button className="user" onClick={() => open("Account")}>
           <span className="avatar color0">{w.name[0]}</span>
           <div>
-            <b>{w.demo ? "Demo account" : "My account"}</b>
+            <b>My account</b>
             <small>Workspace owner</small>
           </div>
           <ChevronRight />
@@ -1118,12 +1175,6 @@ function App() {
             <b>{menus[page]}</b>
           </div>
           <div className="row">
-            {!!w.demo && (
-              <button className="demo" onClick={() => open("Account")}>
-                <i />
-                Demo workspace
-              </button>
-            )}
             <button
               className="plain"
               aria-label="Search contacts"
@@ -1143,20 +1194,6 @@ function App() {
           </div>
         </header>
         <article>
-          {db.temporary && (
-            <p
-              role="status"
-              style={{
-                background: "#fff1db",
-                color: "#803e04",
-                padding: 12,
-                borderRadius: 10,
-              }}
-            >
-              Temporary demo · Changes can disappear at any time. Use sample
-              data only.
-            </p>
-          )}
           <div className="heading between">
             <div>
               <h1>{page ? menus[page] : "Sales overview"}</h1>
@@ -1601,11 +1638,8 @@ function App() {
           {modal === "Account" && (
             <div className="stack">
               <p>
-                {db.temporary
-                  ? "Temporary demo only. Connect a persistent Mango backend to enable private accounts."
-                  : w.demo
-                    ? "Sample workspace for testing. Use fictional numbers. Create a private account to keep your own businesses separate. Demo access ends when you sign out or your session expires."
-                    : "Your business data is stored on this server. Sessions last 14 days."}
+                Signed in as {db.email}. Your account opens your saved
+                businesses.
               </p>
               <button
                 className="primary"
@@ -1613,17 +1647,13 @@ function App() {
                   await api("access", { action: "logout" });
                   for (const k of Object.keys(sessionStorage))
                     if (k.startsWith("note/")) sessionStorage.removeItem(k);
-                  sessionStorage.setItem("signedOut", "1");
+
                   go(0);
                   set(null);
                 }}
               >
                 <LogOut />
-                {db.temporary
-                  ? "Leave demo"
-                  : w.demo
-                    ? "Leave demo · Sign in or register"
-                    : "Sign out"}
+                Sign out
               </button>
             </div>
           )}
@@ -1638,18 +1668,12 @@ function App() {
                   {w.id === s.id && <Check />}
                 </button>
               ))}
-              {w.demo ? (
-                <button onClick={() => open("Account")}>
-                  Create a private account
-                </button>
-              ) : (
-                <form
-                  onSubmit={submit((p) => act({ ...p, action: "workspace" }))}
-                >
-                  <Field label="New business" name="name" required />
-                  <button>Create workspace</button>
-                </form>
-              )}
+              <form
+                onSubmit={submit((p) => act({ ...p, action: "workspace" }))}
+              >
+                <Field label="New business" name="name" required />
+                <button>Create workspace</button>
+              </form>
             </div>
           )}
           {modal === "Enquiry form" && (

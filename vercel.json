@@ -5,6 +5,13 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "rewrites": [
-    { "source": "/api/:path+", "destination": "/api?route=:path+" }
+    {
+      "source": "/auth/callback",
+      "destination": "/api?route=callback"
+    },
+    {
+      "source": "/api/:path+",
+      "destination": "/api?route=:path+"
+    }
   ]
 }

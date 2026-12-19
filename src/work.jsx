@@ -1020,26 +1020,20 @@ export function Brain({ ui }) {
           }),
         )}
       >
-        {w.demo ? (
-          <p>Leave the demo and register to connect a Gemini API key.</p>
-        ) : (
-          <>
-            <label>
-              Gemini API key
-              <input
-                type="password"
-                autoComplete="off"
-                name="apiKey"
-                placeholder="Leave blank to keep the current key"
-              />
-            </label>
-            {aiReady && (
-              <label className="check">
-                <input type="checkbox" name="disconnect" />
-                Remove workspace key
-              </label>
-            )}
-          </>
+        <label>
+          Gemini API key
+          <input
+            type="password"
+            autoComplete="off"
+            name="apiKey"
+            placeholder="Leave blank to keep the current key"
+          />
+        </label>
+        {aiReady && (
+          <label className="check">
+            <input type="checkbox" name="disconnect" />
+            Remove workspace key
+          </label>
         )}
         <small>
           When connected, asking Monga sends relevant CRM context and any file

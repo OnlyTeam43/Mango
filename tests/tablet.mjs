@@ -28,6 +28,10 @@ const nav = async (name) => {
 };
 try {
   await p.goto("http://127.0.0.1:3297");
+  await p.getByLabel("Business name").fill("Test business");
+  await p.getByLabel("Email").fill("test@example.com");
+  await p.getByLabel("Password").fill("fictional password");
+  await click("Create account");
   await click("New lead");
   await fill("Full name", "Test Prospect");
   await fill("First note", "Need room");

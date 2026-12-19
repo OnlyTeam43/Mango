@@ -1,35 +1,113 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
+import express from "express";
 import handler from "../api/index.js";
 
-test("Vercel routes serve an isolated demo without disk writes or account registration", async (t) => {
-  delete process.env.MANGO_API_ORIGIN;
-  process.env.DB_PATH = "/missing-directory/mango.db";
-  const server = createServer(handler);
+async function serve(t, app) {
+  const server = createServer(app);
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   t.after(() => server.close());
-  const base = "http://127.0.0.1:" + server.address().port;
-  const access = (action) =>
-    fetch(base + "/api?route=access", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action }),
-    });
-  assert.equal((await access("register")).status, 503);
-  const demo = await access("demo");
-  assert.equal(demo.status, 200);
-  const cookie = demo.headers.get("set-cookie").split(";")[0];
-  const state = await (
-    await fetch(base + "/api/state", { headers: { cookie } })
-  ).json();
-  assert.equal(state.temporary, true);
-  assert.ok(state.contacts.length);
-  const history = await fetch(
-    base + "/api?route=history%2F" + state.contacts[0].id,
-    { headers: { cookie } },
+  return "http://127.0.0.1:" + server.address().port;
+}
+test("Google PKCE, Supabase session and owner snapshot survive independent requests", async (t) => {
+  const stub = express();
+  const user = {
+    id: "780d7507-0c76-44f4-9381-fdccbb4aaf7f",
+    email: "owner@example.org",
+  };
+  let row = {
+    owner_id: user.id,
+    state: {
+      contacts: [{ id: "old", name: "Existing customer", phone: "9810000000" }],
+      tasks: [{ title: "Quote", contactId: "old" }],
+      notes: [{ body: "Old note", entityId: "old" }],
+      deals: [{ contactId: "old", value: 150, stageId: "qualified" }],
+    },
+    updated_at: new Date().toISOString(),
+  };
+  const token = "test-access";
+  stub.use(express.json());
+  stub.get("/auth/v1/settings", (req, res) =>
+    res.json({ external: { google: true } }),
   );
-  assert.equal(history.status, 200);
-  process.env.MANGO_API_ORIGIN = "http://invalid";
-  assert.equal((await fetch(base + "/api/state")).status, 502);
+  stub.post("/auth/v1/token", (req, res) => {
+    if (!req.body.code_verifier || req.body.auth_code !== "test")
+      return res.sendStatus(400);
+    res.json({
+      access_token: token,
+      expires_in: 3600,
+      refresh_token: "test-refresh",
+      token_type: "bearer",
+      user,
+    });
+  });
+  stub.get("/auth/v1/user", (req, res) =>
+    req.headers.authorization === "Bearer " + token
+      ? res.json(user)
+      : res.sendStatus(401),
+  );
+  stub.all("/rest/v1/mango_crm_platform_state", (req, res) => {
+    if (req.query.limit === "0") return res.json([]);
+    if (
+      req.query.owner_id !== "eq." + user.id ||
+      req.headers.authorization !== "Bearer " + token
+    )
+      return res.sendStatus(403);
+    if (req.method === "PATCH") {
+      if (req.query.updated_at !== "eq." + row.updated_at) return res.json([]);
+      Object.assign(row, req.body);
+    }
+    res.json([row]);
+  });
+  process.env.NEXT_PUBLIC_SUPABASE_URL = await serve(t, stub);
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "test-anon";
+  const base = await serve(t, handler);
+  const cookies = new Map();
+  async function request(path, body) {
+    const res = await fetch(base + path, {
+      redirect: "manual",
+      headers: {
+        "Content-Type": "application/json",
+        cookie: [...cookies].map(([k, v]) => k + "=" + v).join("; "),
+      },
+      method: body ? "POST" : "GET",
+      body: JSON.stringify(body),
+    });
+    for (const h of res.headers.getSetCookie()) {
+      const raw = h.split(";")[0];
+      const split = raw.indexOf("=");
+      cookies.set(raw.slice(0, split), raw.slice(split + 1));
+    }
+    return res;
+  }
+  assert.equal((await (await request("/api/config")).json()).google, true);
+  assert.equal(await (await request("/api/state")).json(), null);
+  assert.equal((await request("/api/access", { action: "demo" })).status, 400);
+  const auth = await request("/api/google");
+  assert.match(auth.headers.get("location"), /provider=google/);
+  assert.match(auth.headers.get("location"), /code_challenge=/);
+  assert.equal(
+    (await request("/api?route=callback&code=test")).headers.get("location"),
+    "/",
+  );
+  const state = await (await request("/api/state")).json();
+  assert.equal(state.contacts?.length, 1, JSON.stringify(state.error));
+  assert.equal(state.contacts[0].stage, "Qualified");
+  assert.equal(state.events[0].body, "Old note");
+  assert.equal(state.tasks[0].c, state.contacts[0].id);
+  assert.equal(
+    (
+      await request("/api/action", {
+        workspace: state.w.id,
+        action: "lead",
+        name: "New customer",
+      })
+    ).status,
+    200,
+  );
+  assert.equal((await (await request("/api/state")).json()).contacts.length, 2);
+  assert.equal(row.state.contacts.length, 1);
+  cookies.clear();
+  assert.equal((await request("/api/history/a")).status, 401);
 });
