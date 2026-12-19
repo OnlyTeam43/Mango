@@ -3,6 +3,8 @@ import { createServerClient } from "@supabase/ssr";
 import { createClient } from "@supabase/supabase-js";
 import { parse, serialize } from "cookie";
 import { createHmac } from "node:crypto";
+import { openVault, privateBucket } from "./vault.js";
+import { previousRecords } from "./legacy.js";
 import { createCRM } from "./crm.js";
 
 const table = "mango_crm_platform_state";
@@ -46,19 +48,33 @@ export async function loadWorkspace(client, user) {
     .select("state,updated_at")
     .eq("owner_id", user.id)
     .maybeSingle();
-  if (error) throw databaseError(error);
-  const state = data?.state ?? {};
+  const missingTable = ["42P01", "PGRST205"].includes(error?.code);
+  if (error && !missingTable) throw databaseError(error);
+  let state = data?.state ?? {};
+  let vault;
+  if (!state.mangoV2) {
+    const config = env();
+    const store = await privateBucket(config, missingTable);
+    if (store) vault = await openVault(store, user.id);
+    else if (missingTable) {
+      if (config.admin) throw databaseError(error);
+      vault = await openVault(client.storage.from("mango-vault"), user.id);
+    }
+    if (vault?.state.mangoV2) state = { ...state, ...vault.state };
+    else state = await previousRecords(client, user.id, state);
+  }
   const master = process.env.MANGO_ENCRYPTION_KEY || env().admin;
   return {
     user,
     state,
-    initial: !state.mangoV2,
+    initial: !state.mangoV2 || (!missingTable && !data?.state?.mangoV2),
     key: master
       ? createHmac("sha256", master)
           .update("mango-key:" + user.id)
           .digest()
       : null,
     async save(mangoV2) {
+      if (missingTable) return vault.save(mangoV2);
       const updated_at = new Date(
         Math.max(Date.now(), Date.parse(data?.updated_at || "1970-01-01") + 1),
       ).toISOString();
@@ -108,19 +124,35 @@ export function cloudApp() {
         ),
       );
       const google = auth.ok && Boolean((await auth.json()).external?.google);
+      let backend = storage.ok ? "database" : "requires login";
+      if (storage.status === 404) {
+        if (env().admin) {
+          // Read-only readiness check. Only an authenticated workspace can create storage.
+          const probe = await fetch(url + "/storage/v1/bucket", {
+            headers: {
+              apikey: env().admin,
+              Authorization: "Bearer " + env().admin,
+            },
+            signal: AbortSignal.timeout(5000),
+          });
+          backend = probe.ok ? "private storage" : "migration required";
+        } else {
+          const legacy = await fetch(
+            url + "/rest/v1/mango_crm_leads?select=owner_id&limit=0",
+            { headers, signal: AbortSignal.timeout(5000) },
+          );
+          backend = legacy.ok ? "private vault" : "migration required";
+        }
+      }
       return res.json({
         provider: "supabase",
         google,
-        storage: storage.ok
-          ? "available"
-          : storage.status === 404
-            ? "migration required"
-            : "requires login",
+        storage: backend,
         error: !auth.ok
           ? "Check the Supabase URL and public key."
           : !google
             ? "Enable Google in Supabase Authentication providers."
-            : storage.status === 404
+            : backend === "migration required"
               ? "Apply Supabase migration 0007_crm_state_snapshot.sql."
               : undefined,
       });
@@ -231,13 +263,11 @@ export function cloudApp() {
     createCRM(context)(req, res, next);
   });
   app.use((err, req, res, next) =>
-    res
-      .status(err.status || 503)
-      .json({
-        error: err.status
-          ? err.message
-          : "Unable to open your Supabase workspace. Please retry.",
-      }),
+    res.status(err.status || 503).json({
+      error: err.status
+        ? err.message
+        : "Unable to open your Supabase workspace. Please retry.",
+    }),
   );
   return app;
 }

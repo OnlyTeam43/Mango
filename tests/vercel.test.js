@@ -47,6 +47,14 @@ test("Google PKCE, Supabase session and owner snapshot survive independent reque
       ? res.json(user)
       : res.sendStatus(401),
   );
+  stub.get(
+    [
+      "/rest/v1/mango_crm_leads",
+      "/rest/v1/mango_notes_docs",
+      "/rest/v1/crm_records",
+    ],
+    (req, res) => res.json([]),
+  );
   stub.all("/rest/v1/mango_crm_platform_state", (req, res) => {
     if (req.query.limit === "0") return res.json([]);
     if (
