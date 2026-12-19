@@ -1,3 +1,4 @@
+import { greeting } from "./greeting";
 import { Screen } from "./Screen";
 import React, { useState, useEffect, useRef } from "react";
 import {
@@ -1260,6 +1261,7 @@ export function Monga({ ui, initial }) {
       () => sessionStorage.getItem(modelKey) || "auto",
     ),
     [modelError, warn] = useState(""),
+    [partial, setPartial] = useState(""),
     [pending, showPending] = useState(""),
     [retry, failed] = useState(null);
   const feed = useRef(null);
@@ -1350,7 +1352,7 @@ export function Monga({ ui, initial }) {
       ];
   useEffect(() => {
     if (feed.current) feed.current.scrollTop = feed.current.scrollHeight;
-  }, [chat, pending, err, mode, cid]);
+  }, [chat, pending, partial, err, mode, cid]);
   function reset(next, id, clear = false) {
     if (loading) return;
     if (clear) sessionStorage.removeItem(threadKey(id));
@@ -1381,19 +1383,26 @@ export function Monga({ ui, initial }) {
     write("");
     set(null);
     try {
-      const r = await ui.ask({
-        id: cid,
-        mode,
-        model,
-        prompt: question,
-        file: attachment,
-        previous:
-          mode === "Screen"
-            ? []
-            : chat
-                .slice(-12)
-                .map(({ question, answer }) => ({ question, answer })),
-      });
+      const instant =
+        chatting && ui.db.brain.enabled && !attachment && greeting(question);
+      const r = instant
+        ? { answer: instant, provider: "On device" }
+        : await ui.ask(
+            {
+              id: cid,
+              mode,
+              model,
+              prompt: question,
+              file: attachment,
+              previous:
+                mode === "Screen"
+                  ? []
+                  : chat
+                      .slice(-12)
+                      .map(({ question, answer }) => ({ question, answer })),
+            },
+            chatting ? (delta) => setPartial((s) => s + delta) : undefined,
+          );
       const next = [
         ...chat,
         {
@@ -1416,6 +1425,7 @@ export function Monga({ ui, initial }) {
       failed({ question, attachment });
     } finally {
       wait(false);
+      setPartial("");
       showPending("");
     }
   }
@@ -1620,7 +1630,16 @@ export function Monga({ ui, initial }) {
             {(pending || retry) && (
               <div className="question">{pending || retry.question}</div>
             )}
-            {loading && (
+            {loading && partial && (
+              <div className="reply">
+                <Sparkles />
+                <div>
+                  <b>Monga</b>
+                  <p>{partial}</p>
+                </div>
+              </div>
+            )}
+            {loading && !partial && (
               <div className="waiting" role="status">
                 <Sparkles /> Monga is thinking…
               </div>

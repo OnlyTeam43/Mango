@@ -1,3 +1,4 @@
+import { lines } from "../chat-stream.js";
 import React, { useEffect, useState, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -108,7 +109,7 @@ const time = (d) =>
 const dayOf = (d) =>
   new Date(+new Date(d) + 19800000).toISOString().slice(0, 10);
 const money = (list) => list.reduce((s, c) => s + c.amount, 0);
-async function api(path, data) {
+async function api(path, data, onText) {
   const response = await fetch(
     "/api/" + path,
     data
@@ -120,6 +121,20 @@ async function api(path, data) {
         }
       : {},
   );
+  if (
+    onText &&
+    response.headers.get("content-type")?.includes("application/x-ndjson")
+  ) {
+    let result;
+    for await (const row of lines(response.body)) {
+      const event = JSON.parse(row);
+      if (event.error) throw Error(event.error);
+      if (event.delta) onText(event.delta);
+      if (event.result) result = event.result;
+    }
+    if (!result) throw Error("Reply interrupted. Please retry.");
+    return result;
+  }
   const json = await response.json();
   if (!response.ok) throw Error(json.error || "Request failed");
   return json;
@@ -954,7 +969,8 @@ function App() {
     act,
     busy,
     go,
-    ask: (p) => api("monga", { ...p, workspace: w.id }),
+    ask: (p, onText) =>
+      api("monga", { ...p, workspace: w.id, stream: !!onText }, onText),
     newNote: (x) => {
       edit(null);
       pick(x?.id || "");

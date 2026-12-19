@@ -1,3 +1,4 @@
+import { lines } from "./chat-stream.js";
 const endpoint = "https://generativelanguage.googleapis.com/v1beta/models";
 export const preferredModel = () =>
   (process.env.GEMINI_MODEL || "gemini-flash-latest").replace(/^models\//, "");
@@ -54,7 +55,13 @@ export async function availableModels(key, fetcher = fetch) {
 }
 // Keep automatic routing separate from an explicit model choice. A model
 // can still appear in ListModels after its generation endpoint stops working.
-export async function generate(key, choice, payload, fetcher = fetch) {
+export async function generate(
+  key,
+  choice,
+  payload,
+  fetcher = fetch,
+  stream = false,
+) {
   const automatic = !choice || choice === "auto";
   const candidates = [automatic ? preferredModel() : choice];
   const body = JSON.stringify(payload);
@@ -63,7 +70,10 @@ export async function generate(key, choice, payload, fetcher = fetch) {
   for (let i = 0; i < Math.min(4, candidates.length); i++) {
     id = candidates[i];
     response = await fetcher(
-      endpoint + "/" + encodeURIComponent(id) + ":generateContent",
+      endpoint +
+        "/" +
+        encodeURIComponent(id) +
+        (stream ? ":streamGenerateContent?alt=sse" : ":generateContent"),
       {
         method: "POST",
         headers: { "content-type": "application/json", "x-goog-api-key": key },
@@ -99,9 +109,33 @@ export async function generate(key, choice, payload, fetcher = fetch) {
 }
 
 export function replyText(out) {
+  return visibleText(out).trim();
+}
+function visibleText(out) {
   return (out.candidates?.[0]?.content?.parts || [])
     .filter((x) => !x.thought && x.text)
     .map((x) => x.text)
-    .join("")
-    .trim();
+    .join("");
+}
+
+export async function readGeminiStream(body, onText) {
+  let answer = "",
+    usageMetadata;
+  for await (const row of lines(body)) {
+    if (!row.startsWith("data:")) continue;
+    const data = row.slice(5).trim();
+    if (!data || data === "[DONE]") continue;
+    const event = JSON.parse(data);
+    if (event.error) throw Error("Gemini reply interrupted. Please retry.");
+    usageMetadata = event.usageMetadata || usageMetadata;
+    const text = visibleText(event);
+    if (text) {
+      answer += text;
+      onText(text);
+    }
+  }
+  return {
+    candidates: [{ content: { parts: [{ text: answer }] } }],
+    usageMetadata,
+  };
 }

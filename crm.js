@@ -208,6 +208,28 @@ CREATE INDEX IF NOT EXISTS task_contact ON tasks(w,c);
         "Use the Mango app.",
         403,
       );
+    // Keep the cloud save wrapper around the final result, while forwarding
+    // chat text immediately. Errors before the first delta stay ordinary JSON.
+    if (
+      req.path === "/monga" &&
+      req.body?.mode === "Chat" &&
+      req.body.stream === true
+    ) {
+      const json = res.json.bind(res);
+      res.json = (body) =>
+        res.headersSent
+          ? res.end(
+              JSON.stringify(
+                body.error ? { error: body.error } : { result: body },
+              ) + "\n",
+            )
+          : json(body);
+      req.onChatText = (delta) => {
+        if (res.destroyed) return;
+        if (!res.headersSent) res.type("application/x-ndjson");
+        res.write(JSON.stringify({ delta }) + "\n");
+      };
+    }
     if (cloud) {
       req.session = one("SELECT * FROM sessions");
       const json = res.json.bind(res);

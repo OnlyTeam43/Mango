@@ -41,7 +41,7 @@ try {
   const box = p.getByLabel("Ask Monga", { exact: true });
   await box.fill("Hello");
   await box.press("Enter");
-  await p.getByText(/नमस्ते!/).waitFor();
+  await p.getByText(/Hi! How can I help/).waitFor();
   await click("New chat");
   await p.route("**/api/state", async (route) => {
     const response = await route.fetch();
@@ -63,6 +63,23 @@ try {
       requests.length === 1
         ? "नमस्ते! आज मैं आपकी क्या मदद कर सकता हूँ?"
         : "ज़रूर। आप किस तरह के ग्राहकों तक पहुँचना चाहते हैं?";
+    if (requests.length === 1)
+      return route.fulfill({
+        contentType: "application/x-ndjson",
+        body: [
+          { delta: "नमस्ते!" },
+          {
+            result: {
+              answer,
+              model: data.model,
+              provider: "Gemini",
+              changes: [],
+            },
+          },
+        ]
+          .map((x) => JSON.stringify(x))
+          .join("\n"),
+      });
     return route.fulfill({
       json: { answer, model: data.model, provider: "Gemini", changes: [] },
     });
@@ -72,20 +89,28 @@ try {
     .locator('option[value="gemini-2.5-pro"]')
     .waitFor({ state: "attached" });
   await box.fill("Hi");
-  await click("Send message");
-  await p.locator(".reply").waitFor();
+  const start = performance.now();
+  await box.press("Enter");
+  await p.getByText(/On device/).waitFor();
+  console.log("Local greeting ms", Math.round(performance.now() - start));
+  assert.equal(requests.length, 0);
+  await box.fill("Hi, what is on my schedule?");
+  await box.press("Enter");
+  await p.locator(".reply").nth(1).waitFor();
+  assert.equal(requests[0].stream, true);
+  assert.equal(requests[0].previous[0].question, "Hi");
   assert.equal(requests[0].model, "auto");
   await click("New chat");
   requests.length = 0;
   await p.getByLabel("Choose model").selectOption("gemini-2.5-pro");
   await shot("chat");
-  await box.fill("नमस्ते Monga");
+  await box.fill("नमस्ते Monga, आज क्या करूँ?");
   await click("Send message");
   await p.locator(".reply").waitFor();
   await box.fill("मेरी मार्केटिंग में मदद करोगे?");
   await box.press("Enter");
   await p.locator(".reply").nth(1).waitFor();
-  assert.equal(requests[1].previous[0].question, "नमस्ते Monga");
+  assert.equal(requests[1].previous[0].question, "नमस्ते Monga, आज क्या करूँ?");
   assert.equal(requests[1].model, "gemini-2.5-pro");
   await shot("conversation");
   await click("Plan my day");

@@ -249,6 +249,7 @@ export function setup({
     const apiKey = key ? unseal(w.id, key) : process.env.GEMINI_API_KEY;
     if (p.file) attachment(p.file);
     const result = await plan({
+      onText: req.onChatText,
       all,
       one,
       w,
