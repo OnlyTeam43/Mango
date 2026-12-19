@@ -810,6 +810,10 @@ function App() {
   }
   useEffect(() => {
     if (enquiry || boot.current) return;
+    if (new URLSearchParams(location.search).get("chat") === "1") {
+      prepare({});
+      open("Monga");
+    }
     if (new URLSearchParams(location.search).get("screen") === "1") {
       prepare({ screen: true });
       open("Monga");
@@ -1661,7 +1665,8 @@ function App() {
                 onClick={async () => {
                   await api("access", { action: "logout" });
                   for (const k of Object.keys(sessionStorage))
-                    if (k.startsWith("note/")) sessionStorage.removeItem(k);
+                    if (k.startsWith("note/") || k.startsWith("monga/"))
+                      sessionStorage.removeItem(k);
 
                   go(0);
                   set(null);

@@ -1,6 +1,12 @@
 import { Screen } from "./Screen";
 import React, { useState, useEffect, useRef } from "react";
 import {
+  Copy,
+  RotateCcw,
+  SquarePen,
+  ArrowUp,
+  Lightbulb,
+  ChartColumn,
   Phone,
   MessageCircle,
   MessageSquare,
@@ -992,7 +998,7 @@ export function Notes({ ui }) {
   );
 }
 export function ApiKeySettings({ ui }) {
-  const { w, hasWorkspaceKey, aiReady, model } = ui.db;
+  const { w, hasWorkspaceKey, aiReady } = ui.db;
   const [value, setValue] = useState(""),
     [checking, setChecking] = useState(false),
     [message, setMessage] = useState(""),
@@ -1018,11 +1024,14 @@ export function ApiKeySettings({ ui }) {
     setChecking(true);
     setMessage("");
     try {
-      await ui.api("gemini-check", { workspace: w.id, apiKey: key });
+      const verified = await ui.api("gemini-check", {
+        workspace: w.id,
+        apiKey: key,
+      });
       setMessage(
         key
-          ? "Gemini model available. Save the key to use it."
-          : "Gemini model available.",
+          ? verified.model + " available. Save the key to use it."
+          : verified.model + " available.",
       );
     } catch (e) {
       setMessage(e.message);
@@ -1109,8 +1118,8 @@ export function ApiKeySettings({ ui }) {
           )}
         </div>
         <small>
-          Test connection checks access to {model} without sending any lead
-          data.
+          Test connection checks available Gemini models without sending any
+          lead data.
         </small>
         {message && <div role="status">{message}</div>}
       </form>
@@ -1229,49 +1238,185 @@ export function Brain({ ui }) {
     </section>
   );
 }
+function readThread(key) {
+  try {
+    return JSON.parse(sessionStorage.getItem(key) || "[]");
+  } catch {
+    return [];
+  }
+}
+function modelLabel(id) {
+  return (id || "Gemini")
+    .replace(/^gemini-/, "Gemini ")
+    .replaceAll("-", " ")
+    .replace(/\b[a-z]/g, (l) => l.toUpperCase());
+}
 export function Monga({ ui, initial }) {
+  const workspace = ui.db.w.id;
+  const modelKey = "monga/model/" + workspace;
+  const threadKey = (id) => "monga/chat/" + workspace + "/" + (id || "all");
+  const [models, options] = useState([]),
+    [model, choose] = useState(
+      () => sessionStorage.getItem(modelKey) || "auto",
+    ),
+    [modelError, warn] = useState(""),
+    [pending, showPending] = useState(""),
+    [retry, failed] = useState(null);
+  const feed = useRef(null);
+  const launchMode = initial.screen
+    ? "Screen"
+    : initial.prompt || initial.manual
+      ? "Action"
+      : "Chat";
+  useEffect(() => {
+    if (!ui.db.aiReady) return;
+    let active = true;
+    ui.api("models")
+      .then((r) => {
+        if (!active) return;
+        options(r.models);
+        if (!r.models.includes(model)) {
+          choose("auto");
+          sessionStorage.removeItem(modelKey);
+        }
+      })
+      .catch((e) => {
+        if (active) warn(e.message);
+      });
+    return () => {
+      active = false;
+    };
+  }, [workspace, ui.db.aiReady]);
+
   const [cid, pick] = useState(initial.c?.id || ""),
     [prompt, write] = useState(initial.prompt || ""),
-    [chat, append] = useState([]),
+    [chat, append] = useState(() =>
+      launchMode === "Chat" ? readThread(threadKey(initial.c?.id)) : [],
+    ),
     [changes, update] = useState([]),
     [file, set] = useState(initial.file),
     [loading, wait] = useState(false),
     [err, error] = useState(""),
     [pref, learn] = useState(""),
-    [mode, switchMode] = useState(initial.screen ? "Screen" : "Ask"),
+    [mode, switchMode] = useState(launchMode),
     [candidate, propose] = useState(null),
     boot = useRef(false);
   const c = ui.map.get(cid);
+  const chatting = mode === "Chat";
+  const actions = c
+    ? [
+        [
+          NotebookPen,
+          "Summarise lead",
+          "Summarise this lead’s memory, recent conversations and open tasks.",
+        ],
+        [
+          MessageCircle,
+          "Draft a reply",
+          "Draft a WhatsApp message based on the last conversation.",
+        ],
+        [
+          CalendarCheck,
+          "Plan follow-up",
+          "Plan the next follow-up based on this lead’s commitments.",
+        ],
+        [
+          Lightbulb,
+          "Prepare a call",
+          "Suggest three questions for my next call with this lead.",
+        ],
+      ]
+    : [
+        [
+          CalendarCheck,
+          "Plan my day",
+          "What are my tasks today? Prioritise overdue follow-ups and suggest a plan.",
+        ],
+        [
+          ChartColumn,
+          "Review pipeline",
+          "Summarise lead sources and conversions. Which leads need attention?",
+        ],
+        [
+          MessageCircle,
+          "Write a pitch",
+          "Help me draft a WhatsApp introduction for my business. Ask about any missing details.",
+        ],
+        [
+          Lightbulb,
+          "Brainstorm ideas",
+          "Suggest three practical growth ideas for my business.",
+        ],
+      ];
+  useEffect(() => {
+    if (feed.current) feed.current.scrollTop = feed.current.scrollHeight;
+  }, [chat, pending, err, mode, cid]);
+  function reset(next, id, clear = false) {
+    if (loading) return;
+    if (clear) sessionStorage.removeItem(threadKey(id));
+    switchMode(next);
+    pick(id);
+    append(next === "Chat" ? readThread(threadKey(id)) : []);
+    update([]);
+    learn("");
+    propose(null);
+    error("");
+    failed(null);
+    set(null);
+    write("");
+  }
   function edit(i, p) {
     update((arr) => arr.map((x, j) => (i === j ? { ...x, ...p } : x)));
   }
   async function ask(text, attachment = file) {
+    if (loading || (!text.trim() && !attachment)) return;
+    const question = text.trim() || "Review this attachment.";
     propose(null);
     wait(true);
     error("");
+    failed(null);
     update([]);
     learn("");
+    showPending(question);
+    write("");
+    set(null);
     try {
       const r = await ui.ask({
         id: cid,
         mode,
-        prompt: text,
+        model: model === "auto" && models.length ? models[0] : model,
+        prompt: question,
         file: attachment,
-        previous: mode === "Screen" ? [] : chat.slice(-3),
+        previous:
+          mode === "Screen"
+            ? []
+            : chat
+                .slice(-12)
+                .map(({ question, answer }) => ({ question, answer })),
       });
-      append((a) => [
-        ...a,
-        { question: text, provider: r.provider, answer: r.answer },
-      ]);
+      const next = [
+        ...chat,
+        {
+          question,
+          provider: r.model ? modelLabel(r.model) : r.provider,
+          answer: r.answer,
+          filename: attachment?.name,
+        },
+      ].slice(-50);
+      if (chatting)
+        try {
+          sessionStorage.setItem(threadKey(cid), JSON.stringify(next));
+        } catch {}
+      append(next);
       propose(r.lead);
-      update(r.changes);
+      update(r.changes || []);
       learn(r.preference || "");
-      write("");
-      set(null);
     } catch (e) {
       error(e.message);
+      failed({ question, attachment });
     } finally {
       wait(false);
+      showPending("");
     }
   }
   useEffect(() => {
@@ -1290,288 +1435,422 @@ export function Monga({ ui, initial }) {
     else if (initial.prompt) ask(initial.prompt);
   }, []);
   return (
-    <div className="stack monga">
-      <div className="between">
+    <div className={"stack monga" + (chatting ? " conversation" : "")}>
+      <div className="between monga-nav">
         <Tabs
-          items={["Ask", "Action", "Screen", "Automation"]}
+          items={["Chat", "Action", "Screen", "Automation"]}
           value={mode}
           set={(m) => {
-            if (!loading && m !== mode) {
-              switchMode(m);
-              append([]);
-              update([]);
-              propose(null);
-              learn("");
-              error("");
-              set(null);
-            }
+            if (m !== mode) reset(m, cid);
           }}
         />
-        <button className="text" onClick={() => ui.go(8)}>
+        <button
+          className="text"
+          aria-label="Monga Brain"
+          title="Monga Brain"
+          onClick={() => ui.go(8)}
+        >
           <Settings />
-          Monga Brain
+          <span>Monga Brain</span>
         </button>
       </div>
       {mode === "Automation" ? (
         <Brain ui={ui} />
       ) : (
         <>
-          <ContactSelect
-            ui={ui}
-            value={cid}
-            set={(id) => {
-              if (loading) return;
-              pick(id);
-              propose(null);
-              append([]);
-              update([]);
-              set(null);
-              learn("");
-            }}
-            empty={
-              mode === "Screen" ? "New lead or personal note" : "Whole business"
-            }
-          />
-          {mode === "Screen" ? (
-            <Screen
-              ui={ui}
-              cid={cid}
-              busy={loading}
-              review={(text, file) =>
-                ask(
-                  (cid
-                    ? "Summarise this conversation, propose a reply, memory and follow-up for this lead."
-                    : "Extract one new lead from visible details. Draft a reply in answer.") +
-                    " " +
-                    text,
-                  file,
-                )
-              }
-            />
-          ) : (
-            <>
-              <small>
-                {ui.db.aiReady
-                  ? "Gemini · Uses relevant business context and selected files. Review suggestions before approving."
-                  : "Local preview · Task totals, lead reports, recent activity and template drafts only. Connect Gemini in Settings for AI analysis."}
-              </small>
-              <div className="row wrap">
-                {(c
-                  ? ["Review lead memory", "Draft next pitch", "Plan next task"]
-                  : ["Today’s tasks", "Lead sources and conversions"]
-                ).map((t) => (
-                  <button disabled={loading} key={t} onClick={() => ask(t)}>
-                    {t}
-                  </button>
-                ))}
-              </div>
-            </>
-          )}
-          {candidate && (
-            <button
-              className="primary"
-              onClick={() => ui.screenLead(candidate)}
-            >
-              Review new lead · {candidate.name || "Add details"}
-            </button>
-          )}
-          {chat.map((m, i) => (
-            <div className="answer" key={i}>
-              <b>{m.question}</b>
-              <p>{m.answer}</p>
-              <small>{m.provider}</small>
-              {mode === "Screen" && (
-                <button
-                  onClick={() =>
-                    navigator.clipboard.writeText(m.answer).then(
-                      () => ui.note("Copied"),
-                      () => ui.note("Select and copy the text manually"),
-                    )
-                  }
-                >
-                  Copy answer
-                </button>
-              )}
-            </div>
-          ))}
-          {err && <p className="error">{err}</p>}
-          {pref && (
-            <>
-              <label>
-                Proposed preference
-                <textarea
-                  value={pref}
-                  onChange={(e) => learn(e.target.value)}
-                />
-              </label>
-              <button
-                onClick={() => ui.act({ action: "feedback", body: pref })}
-              >
-                Remember this preference
-              </button>
-            </>
-          )}
-          {changes.map((x, i) => {
-            const lead = ui.map.get(x.id);
-            if (!lead) return null;
-            return (
-              <section className="pad compact" key={x.id}>
-                <div className="between">
-                  <h3>{lead.name}</h3>
-                  <button
-                    className="text"
-                    onClick={() =>
-                      update((a) => a.filter((z) => z.id !== x.id))
-                    }
-                  >
-                    Dismiss
-                  </button>
-                </div>
-                <label>
-                  Lead memory
-                  <textarea
-                    defaultValue={x.memory ?? lead.memory}
-                    onChange={(e) => edit(i, { memory: e.target.value })}
-                  />
-                </label>
-                <label>
-                  Requirement
-                  <input
-                    defaultValue={x.requirement ?? lead.requirement}
-                    onChange={(e) => edit(i, { requirement: e.target.value })}
-                  />
-                </label>
-                <div className="pair">
-                  <label>
-                    Stage
-                    <select
-                      value={x.stage || lead.stage}
-                      onChange={(e) => edit(i, { stage: e.target.value })}
-                    >
-                      {stages.map((s) => (
-                        <option key={s}>{s}</option>
-                      ))}
-                    </select>
-                  </label>
-                  <label>
-                    Deal value in ₹
-                    <input
-                      type="number"
-                      min="0"
-                      defaultValue={x.amount ?? lead.amount}
-                      onChange={(e) => edit(i, { amount: e.target.value })}
-                    />
-                  </label>
-                </div>
-                <label>
-                  Note / loss reason
-                  <textarea
-                    defaultValue={x.note}
-                    onChange={(e) => edit(i, { note: e.target.value })}
-                  />
-                </label>
-                <label>
-                  Suggested next pitch
-                  <textarea
-                    defaultValue={x.draft ?? lead.draft}
-                    onChange={(e) => edit(i, { draft: e.target.value })}
-                  />
-                </label>
-                {!closed(x.stage || lead.stage) && (
-                  <>
-                    <label>
-                      Follow-up task
-                      <input
-                        placeholder="Follow up"
-                        defaultValue={x.title}
-                        onChange={(e) => edit(i, { title: e.target.value })}
-                      />
-                    </label>
-                    <label>
-                      Schedule · IST (replaces automated follow-up)
-                      <input
-                        type="datetime-local"
-                        defaultValue={x.due}
-                        onChange={(e) => edit(i, { due: e.target.value })}
-                      />
-                    </label>
-                  </>
-                )}
-              </section>
-            );
-          })}
-          {changes.length > 0 && (
-            <button
-              className="primary"
-              disabled={ui.busy}
-              onClick={() =>
-                ui.act(
-                  {
-                    action: "apply",
-                    changes: changes.map((x) => ({
-                      ...x,
-                      due: closed(x.stage || ui.map.get(x.id)?.stage)
-                        ? ""
-                        : iso(x.due),
-                    })),
-                  },
-                  changes.length === 1 ? "lead" : "close",
-                )
-              }
-            >
-              Confirm {changes.length} lead update
-              {changes.length > 1 ? "s" : ""}
-            </button>
-          )}
-          {mode !== "Screen" && (
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                ask(prompt);
+          <div className="monga-tools">
+            <select
+              aria-label="Choose model"
+              disabled={loading || !ui.db.aiReady}
+              value={model}
+              onChange={(e) => {
+                choose(e.target.value);
+                sessionStorage.setItem(modelKey, e.target.value);
               }}
             >
-              <textarea
-                aria-label="Ask Monga"
-                value={prompt}
-                onChange={(e) => write(e.target.value)}
-                placeholder={
-                  mode === "Action"
-                    ? "Tell me about a conversation or changes to prepare…"
-                    : "Ask in Hindi, English or Hinglish…"
+              <option value="auto">
+                {ui.db.aiReady
+                  ? "Auto · " + modelLabel(models[0] || ui.db.model)
+                  : "Local preview"}
+              </option>
+              {models.map((id) => (
+                <option key={id} value={id}>
+                  {modelLabel(id)}
+                </option>
+              ))}
+            </select>
+            <ContactSelect
+              ui={ui}
+              value={cid}
+              set={(id) => reset(mode, id)}
+              empty={
+                mode === "Screen"
+                  ? "New lead or personal note"
+                  : "Whole business"
+              }
+            />
+            {chatting && (
+              <button
+                title="Clear this conversation and start a new chat"
+                aria-label="New chat"
+                disabled={loading}
+                onClick={() => reset("Chat", cid, true)}
+              >
+                <SquarePen />
+                <span>New chat</span>
+              </button>
+            )}
+          </div>
+          {modelError && <small className="error">{modelError}</small>}
+          {!ui.db.aiReady && (
+            <button className="key-hint" onClick={() => ui.go(8)}>
+              Connect Gemini in Settings for open-ended chat <ArrowRight />
+            </button>
+          )}
+          <div
+            className="monga-feed stack"
+            ref={feed}
+            role="log"
+            aria-label="Conversation"
+            aria-live="polite"
+          >
+            {chatting && chat.length === 0 && !loading && !err && (
+              <div className="chat-welcome">
+                <div className="chat-spark">
+                  <Sparkles />
+                </div>
+                <h1>
+                  {c
+                    ? "How can I help with " + c.name + "?"
+                    : "What’s on your mind?"}
+                </h1>
+                <p>Ask in Hindi, English or Hinglish.</p>
+                <div
+                  className="suggestions"
+                  aria-label="Quick actions"
+                  role="group"
+                >
+                  {actions.map(([Icon, title, text]) => (
+                    <button key={title} onClick={() => ask(text, null)}>
+                      <Icon />
+                      {title}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+            {mode === "Screen" ? (
+              <Screen
+                ui={ui}
+                cid={cid}
+                busy={loading}
+                review={(text, file) =>
+                  ask(
+                    (cid
+                      ? "Summarise this conversation, propose a reply, memory and follow-up for this lead."
+                      : "Extract one new lead from visible details. Draft a reply in answer.") +
+                      " " +
+                      text,
+                    file,
+                  )
                 }
               />
-              <Capture
-                ui={ui}
-                file={file}
-                set={set}
-                onText={(s) => write((t) => t + " " + s)}
-              />
+            ) : (
+              <>
+                {!chatting && (
+                  <>
+                    <small>Review proposed changes before saving.</small>
+                    <div className="row wrap">
+                      {(c
+                        ? [
+                            "Review lead memory",
+                            "Draft next pitch",
+                            "Plan next task",
+                          ]
+                        : ["Today’s tasks", "Lead sources and conversions"]
+                      ).map((t) => (
+                        <button
+                          disabled={loading}
+                          key={t}
+                          onClick={() => ask(t)}
+                        >
+                          {t}
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                )}
+              </>
+            )}
+            {candidate && (
               <button
                 className="primary"
-                disabled={loading || (!prompt.trim() && !file)}
+                onClick={() => ui.screenLead(candidate)}
               >
-                <Sparkles />
-                {loading
-                  ? "Reviewing…"
-                  : mode === "Ask"
-                    ? "Ask Monga"
-                    : "Prepare changes"}
+                Review new lead · {candidate.name || "Add details"}
               </button>
-            </form>
+            )}
+            {chat.map((m, i) => (
+              <div className="turn" key={i}>
+                <div className="question">
+                  {m.filename && <small>{m.filename}</small>}
+                  {m.question}
+                </div>
+                <div className="reply">
+                  <Sparkles />
+                  <div>
+                    <b>Monga</b>
+                    <small> · {m.provider}</small>
+                    <p>{m.answer}</p>
+                    <button
+                      className="text"
+                      aria-label="Copy answer"
+                      onClick={() =>
+                        navigator.clipboard.writeText(m.answer).then(
+                          () => ui.note("Copied"),
+                          () => ui.note("Select and copy the text manually"),
+                        )
+                      }
+                    >
+                      <Copy />
+                      Copy
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ))}
+            {(pending || retry) && (
+              <div className="question">{pending || retry.question}</div>
+            )}
+            {loading && (
+              <div className="waiting" role="status">
+                <Sparkles /> Monga is thinking…
+              </div>
+            )}
+            {err && (
+              <div className="chat-error">
+                <p role="alert">{err}</p>
+                {retry && (
+                  <button onClick={() => ask(retry.question, retry.attachment)}>
+                    <RotateCcw />
+                    Retry
+                  </button>
+                )}
+              </div>
+            )}
+            {pref && (
+              <>
+                <label>
+                  Proposed preference
+                  <textarea
+                    value={pref}
+                    onChange={(e) => learn(e.target.value)}
+                  />
+                </label>
+                <button
+                  onClick={() => ui.act({ action: "feedback", body: pref })}
+                >
+                  Remember this preference
+                </button>
+              </>
+            )}
+            {changes.map((x, i) => {
+              const lead = ui.map.get(x.id);
+              if (!lead) return null;
+              return (
+                <section className="pad compact" key={x.id}>
+                  <div className="between">
+                    <h3>{lead.name}</h3>
+                    <button
+                      className="text"
+                      onClick={() =>
+                        update((a) => a.filter((z) => z.id !== x.id))
+                      }
+                    >
+                      Dismiss
+                    </button>
+                  </div>
+                  <label>
+                    Lead memory
+                    <textarea
+                      defaultValue={x.memory ?? lead.memory}
+                      onChange={(e) => edit(i, { memory: e.target.value })}
+                    />
+                  </label>
+                  <label>
+                    Requirement
+                    <input
+                      defaultValue={x.requirement ?? lead.requirement}
+                      onChange={(e) => edit(i, { requirement: e.target.value })}
+                    />
+                  </label>
+                  <div className="pair">
+                    <label>
+                      Stage
+                      <select
+                        value={x.stage || lead.stage}
+                        onChange={(e) => edit(i, { stage: e.target.value })}
+                      >
+                        {stages.map((s) => (
+                          <option key={s}>{s}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <label>
+                      Deal value in ₹
+                      <input
+                        type="number"
+                        min="0"
+                        defaultValue={x.amount ?? lead.amount}
+                        onChange={(e) => edit(i, { amount: e.target.value })}
+                      />
+                    </label>
+                  </div>
+                  <label>
+                    Note / loss reason
+                    <textarea
+                      defaultValue={x.note}
+                      onChange={(e) => edit(i, { note: e.target.value })}
+                    />
+                  </label>
+                  <label>
+                    Suggested next pitch
+                    <textarea
+                      defaultValue={x.draft ?? lead.draft}
+                      onChange={(e) => edit(i, { draft: e.target.value })}
+                    />
+                  </label>
+                  {!closed(x.stage || lead.stage) && (
+                    <>
+                      <label>
+                        Follow-up task
+                        <input
+                          placeholder="Follow up"
+                          defaultValue={x.title}
+                          onChange={(e) => edit(i, { title: e.target.value })}
+                        />
+                      </label>
+                      <label>
+                        Schedule · IST (replaces automated follow-up)
+                        <input
+                          type="datetime-local"
+                          defaultValue={x.due}
+                          onChange={(e) => edit(i, { due: e.target.value })}
+                        />
+                      </label>
+                    </>
+                  )}
+                </section>
+              );
+            })}
+            {changes.length > 0 && (
+              <button
+                className="primary"
+                disabled={ui.busy}
+                onClick={() =>
+                  ui.act(
+                    {
+                      action: "apply",
+                      changes: changes.map((x) => ({
+                        ...x,
+                        due: closed(x.stage || ui.map.get(x.id)?.stage)
+                          ? ""
+                          : iso(x.due),
+                      })),
+                    },
+                    changes.length === 1 ? "lead" : "close",
+                  )
+                }
+              >
+                Confirm {changes.length} lead update
+                {changes.length > 1 ? "s" : ""}
+              </button>
+            )}
+            {!chatting && (
+              <details>
+                <summary>Teach Monga a correction</summary>
+                <form
+                  onSubmit={submit((p) => ui.act({ ...p, action: "feedback" }))}
+                >
+                  <textarea
+                    required
+                    name="body"
+                    placeholder="Use short Hindi greetings and ask about requirements first."
+                  />
+                  <button>Remember preference</button>
+                </form>
+              </details>
+            )}
+          </div>
+          {mode !== "Screen" && (
+            <>
+              {chatting && chat.length > 0 && (
+                <div className="rapid" aria-label="Quick actions" role="group">
+                  {actions.map(([Icon, title, text]) => (
+                    <button
+                      key={title}
+                      disabled={loading}
+                      onClick={() => ask(text, null)}
+                    >
+                      <Icon />
+                      {title}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <form
+                className="composer"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  ask(prompt);
+                }}
+              >
+                <textarea
+                  aria-label="Ask Monga"
+                  value={prompt}
+                  maxLength={6000}
+                  onChange={(e) => write(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (
+                      e.key === "Enter" &&
+                      !e.shiftKey &&
+                      !e.nativeEvent.isComposing
+                    ) {
+                      e.preventDefault();
+                      if (!loading) e.currentTarget.form.requestSubmit();
+                    }
+                  }}
+                  placeholder={
+                    chatting
+                      ? "Message Monga…"
+                      : "Describe the changes to prepare…"
+                  }
+                />
+                <div className="compose-actions">
+                  <Capture
+                    ui={ui}
+                    file={file}
+                    set={set}
+                    onText={(s) => write((t) => t + " " + s)}
+                  />
+                  <button
+                    className="primary"
+                    aria-label={chatting ? "Send message" : "Prepare changes"}
+                    disabled={loading || (!prompt.trim() && !file)}
+                  >
+                    <ArrowUp />
+                    {!chatting && "Prepare changes"}
+                  </button>
+                </div>
+              </form>
+              {chatting && (
+                <small className="chat-caption">
+                  History stays in this tab. Gemini receives your message and
+                  relevant context.
+                </small>
+              )}
+            </>
           )}
-          <details>
-            <summary>Teach Monga a correction</summary>
-            <form
-              onSubmit={submit((p) => ui.act({ ...p, action: "feedback" }))}
-            >
-              <textarea
-                required
-                name="body"
-                placeholder="Use short Hindi greetings and ask about requirements first."
-              />
-              <button>Remember preference</button>
-            </form>
-          </details>
         </>
       )}
     </div>

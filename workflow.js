@@ -1,3 +1,4 @@
+import { availableModels, preferredModel } from "./gemini.js";
 import {
   randomUUID as id,
   randomBytes,
@@ -155,7 +156,7 @@ export function setup({
       brain: config(w.id),
       hasWorkspaceKey: !!brain(w.id).secret,
       aiReady: !!(brain(w.id).secret || process.env.GEMINI_API_KEY),
-      model: process.env.GEMINI_MODEL || "gemini-2.5-flash",
+      model: preferredModel(),
       pushKey: pushKeys.publicKey,
       decisions: all(
         "SELECT * FROM decisions WHERE w=? ORDER BY at DESC LIMIT 50",
@@ -201,31 +202,24 @@ export function setup({
     if (!f.mime.startsWith("audio/")) res.attachment(f.filename);
     res.type(f.mime).send(Buffer.from(f.file));
   });
-  app.post("/api/gemini-check", async (req, res) => {
-    const w = scope(req);
+  async function modelsFor(w, key) {
     const stored = brain(w.id).secret;
-    const key =
-      clean(req.body.apiKey, 300) ||
-      (stored ? unseal(w.id, stored) : process.env.GEMINI_API_KEY);
-    check(key, "Enter a Gemini API key.");
-    const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
-    const result = await fetch(
-      "https://generativelanguage.googleapis.com/v1beta/models/" +
-        encodeURIComponent(model),
-      {
-        headers: { "x-goog-api-key": key },
-        signal: AbortSignal.timeout(12000),
-        redirect: "error",
-      },
-    ).catch(() => null);
-    check(
-      result?.ok,
-      result?.status === 404
-        ? "Gemini model unavailable. Check GEMINI_MODEL."
-        : "Could not verify access. Check the key, API permissions and connectivity.",
-      502,
-    );
-    res.json({ ok: true });
+    const apiKey =
+      key || (stored ? unseal(w.id, stored) : process.env.GEMINI_API_KEY);
+    check(apiKey, "Enter a Gemini API key in Settings.");
+    try {
+      return await availableModels(apiKey);
+    } catch (e) {
+      check(false, e.message, 502);
+    }
+  }
+  app.get("/api/models", async (req, res) => {
+    const w = requireUser(req);
+    res.json({ models: await modelsFor(w) });
+  });
+  app.post("/api/gemini-check", async (req, res) => {
+    const models = await modelsFor(scope(req), clean(req.body.apiKey, 300));
+    res.json({ ok: true, model: models[0] });
   });
   app.post("/api/monga", async (req, res) => {
     const w = scope(req),
@@ -253,7 +247,11 @@ export function setup({
     record(
       w.id,
       result.provider + " · " + (p.mode || "Ask"),
-      p.mode === "Screen" ? "Screen review" : clean(p.prompt, 240),
+      p.mode === "Chat"
+        ? "Chat · " + (result.model || "Local preview")
+        : p.mode === "Screen"
+          ? "Screen review"
+          : clean(p.prompt, 240),
       result.tokens,
     );
     res.json(result);

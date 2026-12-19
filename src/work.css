@@ -316,3 +316,271 @@ audio {
     flex-wrap: wrap;
   }
 }
+.dialog.ai-dialog {
+  width: min(770px, calc(100vw - 28px));
+  gap: 12px;
+}
+.ai-dialog:has(.conversation) {
+  height: min(880px, 94dvh);
+  overflow: hidden;
+}
+.monga.conversation {
+  flex: 1;
+  min-height: 0;
+  gap: 12px;
+}
+.monga-nav .text {
+  flex-shrink: 0;
+}
+.monga-tools {
+  display: flex;
+  align-items: start;
+  gap: 8px;
+}
+.monga-tools > select {
+  flex: 1.1;
+  min-width: 0;
+  background: #faf9f6;
+  font-weight: 600;
+}
+.monga-tools .picker {
+  flex: 1;
+  min-width: 0;
+}
+.monga-tools select,
+.monga-tools input {
+  font-size: 13px;
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+.monga .key-hint {
+  font-size: 12px;
+  background: #fff7ee;
+  color: #92420e;
+  border: none;
+  white-space: normal;
+  min-height: 34px;
+  padding: 6px;
+}
+.monga-feed > * {
+  flex-shrink: 0;
+}
+.conversation .monga-feed {
+  overflow: auto;
+  flex: 1;
+  min-height: 0;
+  padding: 4px 6px;
+  overscroll-behavior: contain;
+}
+.chat-welcome {
+  margin: auto;
+  text-align: center;
+  padding: 12px 0;
+  width: min(100%, 490px);
+}
+.chat-spark {
+  display: grid;
+  place-items: center;
+  background: #fff0dd;
+  width: 58px;
+  height: 58px;
+  color: #df6510;
+  border-radius: 20px;
+  margin: 0 auto 20px;
+  transform: rotate(-6deg);
+}
+.chat-spark svg {
+  width: 29px;
+  height: 29px;
+}
+.chat-welcome h1 {
+  font-size: clamp(21px, 4vw, 29px);
+  overflow-wrap: anywhere;
+}
+.chat-welcome p {
+  margin-top: 7px;
+}
+.suggestions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 26px;
+}
+.suggestions button {
+  white-space: normal;
+  text-align: left;
+  justify-content: start;
+  height: auto;
+  min-height: 57px;
+  padding: 12px;
+  border-radius: 14px;
+  gap: 12px;
+}
+.suggestions svg,
+.rapid svg,
+.reply > svg,
+.waiting svg {
+  color: #da6416;
+  flex: none;
+}
+.suggestions button:nth-child(2) svg {
+  color: #337f6f;
+}
+.suggestions button:nth-child(3) svg {
+  color: #5e69ba;
+}
+.suggestions button:nth-child(4) svg {
+  color: #ad771b;
+}
+.question {
+  margin-left: auto;
+  max-width: 83%;
+  background: #f3f2ef;
+  padding: 12px 16px;
+  border-radius: 18px 18px 4px 18px;
+  width: fit-content;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.question small {
+  display: block;
+}
+.reply {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin: 20px 0 5px;
+  line-height: 1.6;
+}
+.reply > div {
+  min-width: 0;
+}
+.reply p {
+  white-space: pre-wrap;
+  margin-top: 5px;
+  font-size: 15px;
+  color: #26241f;
+  line-height: 1.65;
+}
+.reply .text {
+  font-size: 12px;
+  color: #797773;
+}
+.waiting,
+.chat-error {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  color: #746e64;
+}
+.chat-error {
+  padding: 12px;
+  background: #fff3eb;
+  border-radius: 12px;
+  justify-content: space-between;
+}
+.chat-error p {
+  color: #9a3412;
+}
+.rapid {
+  display: flex;
+  gap: 7px;
+  overflow: auto;
+  flex-shrink: 0;
+}
+.rapid button {
+  font-size: 12px;
+  padding: 0 10px;
+  border-radius: 30px;
+  height: 34px;
+}
+.rapid svg {
+  width: 14px;
+}
+.monga .composer {
+  gap: 6px;
+  border: 1px solid #dcdad4;
+  padding: 10px 12px;
+  border-radius: 19px;
+  box-shadow: 0 4px 16px #5445230c;
+}
+.composer:focus-within {
+  border-color: #ed9a61;
+}
+.dialog .composer textarea {
+  border: none;
+  box-shadow: none;
+  outline: none;
+  resize: none;
+  padding: 6px;
+  height: 58px;
+  min-height: 40px;
+  font-size: 16px;
+  width: 100%;
+}
+.compose-actions {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  align-items: end;
+}
+.compose-actions .media {
+  min-width: 0;
+}
+.compose-actions .media button {
+  border: none;
+  padding: 0 8px;
+  color: #59564f;
+}
+.conversation .compose-actions .primary {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: 50%;
+  padding: 0;
+}
+.chat-caption {
+  text-align: center;
+}
+@media (max-width: 620px) {
+  .dialog.ai-dialog {
+    width: 100%;
+    padding: 0 12px 10px;
+    gap: 8px;
+    border-radius: 15px;
+  }
+  .monga.conversation {
+    gap: 8px;
+  }
+  .monga-nav span,
+  .monga-tools button span {
+    display: none;
+  }
+  .monga-nav .pills {
+    flex-wrap: nowrap;
+    overflow: auto;
+  }
+  .monga-nav .pills button {
+    padding: 5px 7px;
+    font-size: 12px;
+  }
+  .monga-tools select {
+    padding: 0 6px;
+  }
+  .suggestions {
+    gap: 6px;
+  }
+  .suggestions button {
+    font-size: 12px;
+    gap: 6px;
+    padding: 7px;
+  }
+  .chat-caption {
+    font-size: 10px;
+  }
+  .compose-actions .media button {
+    font-size: 11px;
+    padding: 0 4px;
+  }
+}

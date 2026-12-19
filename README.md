@@ -23,7 +23,9 @@ Open http://localhost:3000. With Supabase configured, use Continue with Google. 
 
 ## Monga
 
-Use **Settings → AI API key** to test and save a Google Gemini API key for this business. Test connection requests model metadata from Google without sending lead data. Use Monga Brain below to define services, communication style, rules and approved corrections. Without a key the app offers local reports, recent activity and template drafts. Saved preferences and approved lead memory are included as context in later requests. This does not train a model.
+Use **Settings → AI API key** to test and save a Google Gemini API key for this business. Test connection lists supported Gemini chat models without sending lead data. Use Monga Brain below to define services, communication style, rules and approved corrections. Without a key the app offers local reports, recent activity and template drafts. Saved preferences and approved lead memory are included as context in later requests. This does not train a model.
+
+Open Monga → Chat to ask general questions, choose a model or use quick actions. Up to 50 turns are kept in the current browser tab for each business and selected lead. New chat clears that thread. Up to 12 earlier exchanges accompany each follow-up. Use Action for editable CRM proposals and Screen for screenshots. Without Gemini only limited local summaries are available.
 
 AI actions send relevant context and selected files to Google. Only submit data you have permission to share. File-only transcription and note summary omit the CRM context. For a selected lead Monga uses recent history and memory. Business-wide prompts include totals, up to 25 matching leads and up to 30 tasks. Matching personal notes require opt-in. Check amounts, dates and drafts before approving. AI suggestions do not independently send messages or edit records. Review usage in Monga Brain.
 
@@ -37,6 +39,7 @@ Optional environment variables include PORT, DB_PATH, VAPID_SUBJECT (a contact m
 npm test
 node tests/tablet.mjs
 node tests/walkthrough.mjs
+node tests/chat.mjs
 ```
 
 Build before browser tests. Set CHROMIUM_PATH if Chromium is not at /usr/bin/chromium. Tests use temporary in-memory databases and a mocked Gemini response. They do not send messages or test live device push.

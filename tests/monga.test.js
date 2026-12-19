@@ -57,3 +57,63 @@ test("Gemini proposals use selected lead, current version and valid fields only"
   args.p.mode = "Transcription";
   assert.deepEqual((await plan(args, fake)).changes, []);
 });
+
+test("Chat carries turns, uses selected model, and returns plain text without CRM proposals", async () => {
+  const args = {
+    w: { id: "w", name: "Studio" },
+    apiKey: "test",
+    settings: {},
+    p: {
+      mode: "Chat",
+      model: "gemini-2.5-pro",
+      prompt: "In Hindi?",
+      previous: [{ question: "Say hello", answer: "Hello" }],
+    },
+    all: () => [],
+    check: assert.ok,
+    clean: (s) => s || "",
+  };
+  const r = await plan(args, async (url, options) => {
+    assert.match(url, /gemini-2.5-pro:generateContent$/);
+    const payload = JSON.parse(options.body);
+    assert.deepEqual(
+      payload.contents.map((x) => x.role),
+      ["user", "model", "user"],
+    );
+    assert.equal(payload.generationConfig.responseSchema, undefined);
+    return {
+      ok: true,
+      json: async () => ({
+        candidates: [{ content: { parts: [{ text: "नमस्ते!" }] } }],
+      }),
+    };
+  });
+  assert.equal(r.answer, "नमस्ते!");
+  assert.deepEqual(r.changes, []);
+  await assert.rejects(
+    plan({ ...args, p: { ...args.p, model: "other/model" } }),
+    /Choose a Gemini/,
+  );
+});
+test("Auto retries a retired model with an available text model", async () => {
+  const { generate } = await import("../gemini.js");
+  let calls = 0;
+  const r = await generate("test", null, {}, async (url) => {
+    calls++;
+    if (calls === 1) return { status: 404 };
+    if (calls === 2)
+      return {
+        ok: true,
+        json: async () => ({
+          models: ["gemini-3-image", "gemini-3-flash"].map((id) => ({
+            name: "models/" + id,
+            supportedGenerationMethods: ["generateContent"],
+          })),
+        }),
+      };
+    assert.match(url, /gemini-3-flash:generateContent/);
+    return { ok: true };
+  });
+  assert.equal(r.id, "gemini-3-flash");
+  assert.equal(calls, 3);
+});

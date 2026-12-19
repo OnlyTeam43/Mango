@@ -135,7 +135,18 @@ test("Google PKCE, Supabase session and owner snapshot survive independent reque
     checked = true;
     assert.equal(options.headers["x-goog-api-key"], apiKey);
     assert.equal(options.body, undefined);
-    return Promise.resolve(new Response("{}"));
+    return Promise.resolve(
+      new Response(
+        JSON.stringify({
+          models: [
+            {
+              name: "models/gemini-2.5-flash",
+              supportedGenerationMethods: ["generateContent"],
+            },
+          ],
+        }),
+      ),
+    );
   });
   assert.equal((await request("/api/gemini-check", { workspace })).status, 200);
   assert.ok(checked);
