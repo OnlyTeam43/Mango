@@ -1,20 +1,24 @@
 const endpoint = "https://generativelanguage.googleapis.com/v1beta/models";
 export const preferredModel = () =>
-  (process.env.GEMINI_MODEL || "gemini-2.5-flash").replace(/^models\//, "");
+  (process.env.GEMINI_MODEL || "gemini-flash-latest").replace(/^models\//, "");
 export function chatModel(id) {
   return (
     typeof id === "string" &&
-    /^gemini-[0-9][a-z0-9.\-]{0,90}$/.test(id) &&
+    /^(?:gemini-[0-9][a-z0-9.-]{0,90}|gemini-(?:flash|flash-lite|pro)-latest)$/.test(
+      id,
+    ) &&
     !/(?:tts|image|audio|live|robotics|embedding|computer-use|deep-research)/.test(
       id,
     )
   );
 }
-export function apiError(status) {
+export function apiError(status, automatic = false) {
   if (status === 401 || status === 403)
     return "Gemini denied access. Check your API key and permissions in Settings.";
   if (status === 429)
     return "Gemini quota or rate limit reached. Try another model or try again later.";
+  if (status === 404 && automatic)
+    return "No Gemini model responded in Auto. Test the API key in Settings or retry later.";
   if (status === 404)
     return "This model is unavailable. Choose Auto or another Gemini model.";
   if (status === 400)
@@ -48,23 +52,56 @@ export async function availableModels(key, fetcher = fetch) {
     );
   return [best, ...items.filter((id) => id !== best)];
 }
-export async function generate(key, choice, payload, fetcher) {
-  let id = choice || preferredModel();
-  const send = () =>
-    fetcher(endpoint + "/" + encodeURIComponent(id) + ":generateContent", {
-      method: "POST",
-      headers: { "content-type": "application/json", "x-goog-api-key": key },
-      body: JSON.stringify(payload),
-      redirect: "error",
-      signal: AbortSignal.timeout(45000),
-    }).catch(() => null);
-  let response = await send();
-  if (!choice && response?.status === 404) {
-    const ids = await availableModels(key, fetcher).catch(() => []);
-    if (ids.length && ids[0] !== id) {
-      id = ids[0];
-      response = await send();
+// Keep automatic routing separate from an explicit model choice. A model
+// can still appear in ListModels after its generation endpoint stops working.
+export async function generate(key, choice, payload, fetcher = fetch) {
+  const automatic = !choice || choice === "auto";
+  const candidates = [automatic ? preferredModel() : choice];
+  const body = JSON.stringify(payload);
+  const deadline = AbortSignal.timeout(45000);
+  let response, id;
+  for (let i = 0; i < Math.min(4, candidates.length); i++) {
+    id = candidates[i];
+    response = await fetcher(
+      endpoint + "/" + encodeURIComponent(id) + ":generateContent",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-goog-api-key": key },
+        body,
+        redirect: "error",
+        signal: deadline,
+      },
+    ).catch(() => null);
+    if (
+      !automatic ||
+      ![404, 502, 503, 504].includes(response?.status) ||
+      deadline.aborted
+    )
+      break;
+    if (i === 0) {
+      const listed = await availableModels(key, fetcher).catch(() => []);
+      const rank = (name) =>
+        (name.includes("flash") ? 0 : 4) +
+        (/preview|exp/.test(name) ? 2 : 0) +
+        (name.includes("lite") ? 1 : 0);
+      const alternatives = new Set([
+        ...listed.sort((a, b) => rank(a) - rank(b)),
+        "gemini-flash-latest",
+        "gemini-flash-lite-latest",
+      ]);
+      alternatives.delete(id);
+      candidates.push(...alternatives);
     }
+    if (i + 1 < Math.min(4, candidates.length))
+      await response.body?.cancel().catch(() => {});
   }
   return { id, response };
+}
+
+export function replyText(out) {
+  return (out.candidates?.[0]?.content?.parts || [])
+    .filter((x) => !x.thought && x.text)
+    .map((x) => x.text)
+    .join("")
+    .trim();
 }

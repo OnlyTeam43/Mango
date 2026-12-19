@@ -117,3 +117,71 @@ test("Auto retries a retired model with an available text model", async () => {
   assert.equal(r.id, "gemini-3-flash");
   assert.equal(calls, 3);
 });
+
+test("Hi in Auto skips a stale first listing and continues after a second model fails", async (t) => {
+  const before = process.env.GEMINI_MODEL;
+  process.env.GEMINI_MODEL = "gemini-2.5-flash";
+  t.after(() => {
+    if (before === undefined) delete process.env.GEMINI_MODEL;
+    else process.env.GEMINI_MODEL = before;
+  });
+  const attempted = [];
+  const result = await plan(
+    {
+      w: { id: "w", name: "Test" },
+      p: { prompt: "Hi", mode: "Chat", model: "auto" },
+      settings: {},
+      apiKey: "fake",
+      all: () => [],
+      check: assert.ok,
+      clean: (s) => s || "",
+    },
+    async (url, options) => {
+      if (!options.body)
+        return Response.json({
+          models: [
+            "gemini-2.5-flash",
+            "gemini-2.5-flash",
+            "gemini-3-flash",
+            "gemini-3-flash-lite",
+          ].map((id) => ({
+            name: "models/" + id,
+            supportedGenerationMethods: ["generateContent"],
+          })),
+        });
+      const model = url.split("/").pop().split(":")[0];
+      attempted.push(model);
+      assert.equal(
+        JSON.parse(JSON.parse(options.body).contents[0].parts[0].text).request,
+        "Hi",
+      );
+      if (attempted.length < 3) return new Response("", { status: 404 });
+      return Response.json({
+        candidates: [{ content: { parts: [{ text: "Hello!" }] } }],
+      });
+    },
+  );
+  assert.deepEqual(attempted, [
+    "gemini-2.5-flash",
+    "gemini-3-flash",
+    "gemini-3-flash-lite",
+  ]);
+  assert.equal(result.model, "gemini-3-flash-lite");
+  assert.equal(result.answer, "Hello!");
+});
+
+test("Pinned models stay pinned and Auto stops on key or quota failures", async () => {
+  const { generate } = await import("../gemini.js");
+  for (const [choice, status] of [
+    ["gemini-2.5-flash", 404],
+    ["auto", 403],
+    ["auto", 429],
+  ]) {
+    let calls = 0;
+    await generate("test", choice, {}, async () => {
+      calls++;
+      return new Response("", { status });
+    });
+    assert.equal(calls, 1);
+  }
+});

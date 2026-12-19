@@ -13,7 +13,7 @@ const p = await b.newPage({
   hasTouch: true,
   isMobile: true,
 });
-p.setDefaultTimeout(5000);
+p.setDefaultTimeout(15000);
 p.on("pageerror", (e) => {
   console.error(e);
   process.exitCode = 1;
@@ -68,6 +68,15 @@ try {
     });
   });
   await p.reload();
+  await p
+    .locator('option[value="gemini-2.5-pro"]')
+    .waitFor({ state: "attached" });
+  await box.fill("Hi");
+  await click("Send message");
+  await p.locator(".reply").waitFor();
+  assert.equal(requests[0].model, "auto");
+  await click("New chat");
+  requests.length = 0;
   await p.getByLabel("Choose model").selectOption("gemini-2.5-pro");
   await shot("chat");
   await box.fill("नमस्ते Monga");

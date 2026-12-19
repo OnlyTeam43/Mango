@@ -1,4 +1,10 @@
-import { availableModels, preferredModel } from "./gemini.js";
+import {
+  availableModels,
+  preferredModel,
+  generate,
+  replyText,
+  apiError,
+} from "./gemini.js";
 import {
   randomUUID as id,
   randomBytes,
@@ -202,24 +208,33 @@ export function setup({
     if (!f.mime.startsWith("audio/")) res.attachment(f.filename);
     res.type(f.mime).send(Buffer.from(f.file));
   });
-  async function modelsFor(w, key) {
+  function workspaceKey(w, key) {
     const stored = brain(w.id).secret;
     const apiKey =
       key || (stored ? unseal(w.id, stored) : process.env.GEMINI_API_KEY);
     check(apiKey, "Enter a Gemini API key in Settings.");
+    return apiKey;
+  }
+  app.get("/api/models", async (req, res) => {
+    const apiKey = workspaceKey(requireUser(req));
     try {
-      return await availableModels(apiKey);
+      res.json({ models: await availableModels(apiKey) });
     } catch (e) {
       check(false, e.message, 502);
     }
-  }
-  app.get("/api/models", async (req, res) => {
-    const w = requireUser(req);
-    res.json({ models: await modelsFor(w) });
   });
   app.post("/api/gemini-check", async (req, res) => {
-    const models = await modelsFor(scope(req), clean(req.body.apiKey, 300));
-    res.json({ ok: true, model: models[0] });
+    const apiKey = workspaceKey(scope(req), clean(req.body.apiKey, 300));
+    const { id, response } = await generate(apiKey, "auto", {
+      contents: [{ role: "user", parts: [{ text: "Reply with OK." }] }],
+    });
+    check(response?.ok, apiError(response?.status, true), 502);
+    check(
+      replyText(await response.json()),
+      "Gemini returned no text. Try again.",
+      502,
+    );
+    res.json({ ok: true, model: id });
   });
   app.post("/api/monga", async (req, res) => {
     const w = scope(req),

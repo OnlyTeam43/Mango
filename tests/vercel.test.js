@@ -134,6 +134,16 @@ test("Google PKCE, Supabase session and owner snapshot survive independent reque
       return original(url, options);
     checked = true;
     assert.equal(options.headers["x-goog-api-key"], apiKey);
+    if (options.method === "POST") {
+      assert.deepEqual(JSON.parse(options.body), {
+        contents: [{ role: "user", parts: [{ text: "Reply with OK." }] }],
+      });
+      return Promise.resolve(
+        Response.json({
+          candidates: [{ content: { parts: [{ text: "OK" }] } }],
+        }),
+      );
+    }
     assert.equal(options.body, undefined);
     return Promise.resolve(
       new Response(

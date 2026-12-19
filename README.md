@@ -23,7 +23,7 @@ Open http://localhost:3000. With Supabase configured, use Continue with Google. 
 
 ## Monga
 
-Use **Settings → AI API key** to test and save a Google Gemini API key for this business. Test connection lists supported Gemini chat models without sending lead data. Use Monga Brain below to define services, communication style, rules and approved corrections. Without a key the app offers local reports, recent activity and template drafts. Saved preferences and approved lead memory are included as context in later requests. This does not train a model.
+Use **Settings → AI API key** to test and save a Google Gemini API key for this business. Test connection requests a short Gemini reply with no lead data. Auto tries distinct models on unavailable endpoints or temporary service errors. Selecting a specific model pins that model. Use Monga Brain below to define services, communication style, rules and approved corrections. Without a key the app offers local reports, recent activity and template drafts. Saved preferences and approved lead memory are included as context in later requests. This does not train a model.
 
 Open Monga → Chat to ask general questions, choose a model or use quick actions. Up to 50 turns are kept in the current browser tab for each business and selected lead. New chat clears that thread. Up to 12 earlier exchanges accompany each follow-up. Use Action for editable CRM proposals and Screen for screenshots. Without Gemini only limited local summaries are available.
 
@@ -33,7 +33,7 @@ AI actions send relevant context and selected files to Google. Only submit data 
 
 The React/Vite app is served by Express. The server creates and migrates data/mango.sqlite by default. Back up SQLite consistently and retain data/monga.key and data/push.key securely. Keep these files out of source control. A lost encryption key prevents reading saved Gemini keys.
 
-Optional environment variables include PORT, DB_PATH, VAPID_SUBJECT (a contact mailto URI), GEMINI_MODEL (default gemini-2.5-flash), and GEMINI_API_KEY (server fallback shared by registered workspaces, with costs billed to that key). Prefer workspace keys on shared servers.
+Optional environment variables include PORT, DB_PATH, VAPID_SUBJECT (a contact mailto URI), GEMINI_MODEL (default gemini-flash-latest), and GEMINI_API_KEY (server fallback shared by registered workspaces, with costs billed to that key). Prefer workspace keys on shared servers.
 
 ```sh
 npm test

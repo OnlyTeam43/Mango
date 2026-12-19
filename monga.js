@@ -1,6 +1,6 @@
 import { stages, closed, sources, today } from "./src/core.js";
 import { draftFor, localTime } from "./src/recipes.js";
-import { apiError, chatModel, generate } from "./gemini.js";
+import { apiError, chatModel, generate, replyText } from "./gemini.js";
 const fields = {
   id: "STRING",
   memory: "STRING",
@@ -269,14 +269,25 @@ export async function plan(
     },
     fetcher,
   );
-  check(result?.ok, apiError(result?.status), 502);
+  if (
+    !choice &&
+    conversation &&
+    !p.file &&
+    [404, 502, 503, 504].includes(result?.status) &&
+    /^(hi|hello|hey|नमस्ते|हाय|नमस्कार)[.!? ]*$/i.test(input)
+  ) {
+    return {
+      provider: "Monga · Offline",
+      answer:
+        "नमस्ते! Gemini अभी उपलब्ध नहीं है। थोड़ी देर में फिर कोशिश करें या Settings में Test connection चलाएँ।",
+      changes: [],
+      tokens: 0,
+    };
+  }
+  check(result?.ok, apiError(result?.status, !choice), 502);
   const out = await result.json();
   if (conversation) {
-    const answer = (out.candidates?.[0]?.content?.parts || [])
-      .filter((x) => !x.thought && x.text)
-      .map((x) => x.text)
-      .join("")
-      .trim();
+    const answer = replyText(out);
     check(
       answer,
       "Gemini returned no text. Rephrase your question or choose another model.",

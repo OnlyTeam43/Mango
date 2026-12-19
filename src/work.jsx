@@ -1030,8 +1030,8 @@ export function ApiKeySettings({ ui }) {
       });
       setMessage(
         key
-          ? verified.model + " available. Save the key to use it."
-          : verified.model + " available.",
+          ? modelLabel(verified.model) + " replied. Save the key to use it."
+          : modelLabel(verified.model) + " replied.",
       );
     } catch (e) {
       setMessage(e.message);
@@ -1118,8 +1118,8 @@ export function ApiKeySettings({ ui }) {
           )}
         </div>
         <small>
-          Test connection checks available Gemini models without sending any
-          lead data.
+          Test connection requests a short reply from Gemini. It uses API quota
+          and sends no lead data.
         </small>
         {message && <div role="status">{message}</div>}
       </form>
@@ -1384,7 +1384,7 @@ export function Monga({ ui, initial }) {
       const r = await ui.ask({
         id: cid,
         mode,
-        model: model === "auto" && models.length ? models[0] : model,
+        model,
         prompt: question,
         file: attachment,
         previous:
@@ -1469,9 +1469,7 @@ export function Monga({ ui, initial }) {
               }}
             >
               <option value="auto">
-                {ui.db.aiReady
-                  ? "Auto · " + modelLabel(models[0] || ui.db.model)
-                  : "Local preview"}
+                {ui.db.aiReady ? "Auto · Gemini" : "Local preview"}
               </option>
               {models.map((id) => (
                 <option key={id} value={id}>
