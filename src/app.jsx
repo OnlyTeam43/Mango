@@ -299,11 +299,19 @@ function EmailAccess({ reload, enquiry }) {
               const p = form(e);
               try {
                 if (enquiry) {
-                  await api("enquiry/" + enquiry, {
-                    ...p,
-                    ref,
-                    consent: p.consent === "on",
-                  });
+                  const shareRef = new URLSearchParams(location.search).get(
+                    "ref",
+                  );
+                  await api(
+                    "enquiry/" +
+                      encodeURIComponent(enquiry) +
+                      (shareRef ? "?ref=" + encodeURIComponent(shareRef) : ""),
+                    {
+                      ...p,
+                      ref,
+                      consent: p.consent === "on",
+                    },
+                  );
                   finish(true);
                 } else {
                   await api("access", { ...p, action: mode });
@@ -874,7 +882,11 @@ function App() {
   );
   const due = tasks.filter((t) => dayOf(t.due) <= today());
   const periodDays = parseInt(period.split(" ")[1]);
-  const signup = location.origin + "/?enquiry=" + w.id;
+  const signup =
+    location.origin +
+    "/?enquiry=" +
+    w.id +
+    (db.enquiryRef ? "&ref=" + encodeURIComponent(db.enquiryRef) : "");
   const queue = invites.filter((i) => i.g === g?.id);
   const pending = queue.filter(
     (i) => i.status === "Queued" || i.status === "Invited",

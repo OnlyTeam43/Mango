@@ -12,7 +12,7 @@ npm run build
 npm start
 ```
 
-Open http://localhost:3000. The first visit starts a sample business. Choose **Demo workspace → Leave demo · Sign in or register** to create an account. Demo access expires with its session. Use fictional data in the demo.
+Open http://localhost:3000. With Supabase configured, use Continue with Google. Standalone local servers without Supabase use email and password with local SQLite. New workspaces are empty.
 
 ## Daily work
 
@@ -61,6 +61,10 @@ The earlier tree at 9fba4d5 combined an Android overlay, accessibility-based cha
 
 Import the repository root with Node 24. The checked-in vercel.json selects Vite, builds dist and routes /api calls to api/index.js. Remove any manual Next.js build override in the Vercel dashboard.
 
-With no backend configured the function runs a temporary in-memory demo. Sample data can reset between requests or instances. Private registration and sign-in are disabled. Do not import real contacts or rely on reminders in this mode.
+Production uses Supabase Google OAuth with PKCE and HttpOnly cookies. Set NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY and MANGO_SITE_URL to match the project and deployed HTTPS origin. Allow the exact /auth/callback URL in Supabase and enable Google. Keep service credentials server-only. An optional stable MANGO_ENCRYPTION_KEY protects workspace Gemini keys independently of service key rotation. A key change requires re-entering those Gemini keys.
 
-For persistent use, run npm ci, npm run build and npm start on an always-on Node 24 host with a private persistent volume mounted at data/. Set MANGO_API_ORIGIN in the Vercel production environment to that trusted server's HTTPS origin without a path, then redeploy. The function forwards Mango API calls including the Mango session cookie to this host. Never point it at the Vercel frontend or an untrusted host. Vercel function request and response size limits still apply, including base64 file overhead. For large imports or attachments serve the app directly from the persistent host.
+The preferred database schema is supabase/migrations/0007_crm_state_snapshot.sql with owner row policies. Existing owner data is retained alongside the new mangoV2 snapshot. On first login the app reads the owner's earlier CRM contacts, deals, notes, tasks, Mango Space leads and documents from available tables, excluding known sample IDs. Legacy imports are a one-time migration. Unsupported legacy fields remain in their original tables.
+
+If the snapshot table is missing, production uses a private Supabase Storage bucket named mango-private-crm-v2 with per-owner paths. The Vercel build verifies this by writing, reading and removing an isolated marker. Without a service role key the older mango-vault bucket requires migration 0003 and its owner policies. Do not switch bucket modes while active. Apply 0007 to transition from private storage to database snapshots on the next visit. Keep the original bucket during the transition and back up before migrations.
+
+Vercel uses SQLite only for per-request processing. Writes complete in Supabase before acknowledgement. File uploads and large snapshots are subject to Vercel payload limits. Background Web Push requires an always-on worker and is not supported in this serverless configuration.

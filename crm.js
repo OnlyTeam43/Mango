@@ -9,14 +9,7 @@ import {
   createHash,
 } from "node:crypto";
 import { mkdirSync } from "node:fs";
-import {
-  stages,
-  sources,
-  closed,
-  phone,
-  batch,
-  matches,
-} from "./src/core.js";
+import { stages, sources, closed, phone, batch, matches } from "./src/core.js";
 import { migrateLegacy, restore, snapshot } from "./storage.js";
 export function createCRM(cloud = null) {
   if (!cloud && process.env.DB_PATH !== ":memory:")
@@ -406,6 +399,7 @@ CREATE INDEX IF NOT EXISTS task_contact ON tasks(w,c);
       from = (t) => all("SELECT * FROM " + t + " WHERE w=?", w.id);
     res.json({
       w,
+      enquiryRef: cloud?.enquiryRef?.(w.id),
       email:
         cloud?.user.email ||
         one("select email from accounts where id=?", w.owner)?.email,
@@ -783,11 +777,9 @@ CREATE INDEX IF NOT EXISTS task_contact ON tasks(w,c);
     );
   app.use((e, req, res, next) => {
     const status = Number.isInteger(e.code) ? e.code : e.status || 500;
-    res
-      .status(status)
-      .json({
-        error: status === 500 ? "Could not save. Try again." : e.message,
-      });
+    res.status(status).json({
+      error: status === 500 ? "Could not save. Try again." : e.message,
+    });
   });
   return app;
 }

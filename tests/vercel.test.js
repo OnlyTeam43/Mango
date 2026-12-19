@@ -119,3 +119,37 @@ test("Google PKCE, Supabase session and owner snapshot survive independent reque
   cookies.clear();
   assert.equal((await request("/api/history/a")).status, 401);
 });
+
+test("Private Supabase Storage survives reload and rejects stale and cross-owner updates", async () => {
+  const { openVault } = await import("../vault.js");
+  const objects = new Map();
+  const store = {
+    async list(prefix) {
+      return {
+        data: [...objects.keys()]
+          .filter((name) => name.startsWith(prefix + "/"))
+          .sort()
+          .reverse()
+          .map((name) => ({ name: name.split("/").pop() })),
+      };
+    },
+    async download(path) {
+      return { data: new Blob([objects.get(path)]) };
+    },
+    async upload(path, bytes) {
+      if (objects.has(path)) return { error: { statusCode: 409 } };
+      objects.set(path, bytes);
+      return {};
+    },
+    async remove(paths) {
+      for (const k of paths) objects.delete(k);
+    },
+  };
+  const a = await openVault(store, "a");
+  await a.save({ version: 1, contacts: [{ name: "A" }] });
+  assert.deepEqual((await openVault(store, "a")).state.mangoV2.contacts, [
+    { name: "A" },
+  ]);
+  assert.deepEqual((await openVault(store, "b")).state, {});
+  await assert.rejects(() => a.save({ version: 1 }), { status: 409 });
+});

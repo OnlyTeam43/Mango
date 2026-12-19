@@ -8,7 +8,7 @@ import { previousRecords } from "./legacy.js";
 import { createCRM } from "./crm.js";
 
 const table = "mango_crm_platform_state";
-function env() {
+export function env() {
   const url =
     process.env.NEXT_PUBLIC_SUPABASE_URL ||
     process.env.SUPABASE_URL ||
@@ -67,6 +67,15 @@ export async function loadWorkspace(client, user) {
   return {
     user,
     state,
+    enquiryRef: env().admin
+      ? (wid) =>
+          user.id +
+          "." +
+          createHmac("sha256", env().admin)
+            .update("enquiry:" + user.id + ":" + wid)
+            .digest("base64url")
+      : null,
+
     initial: !state.mangoV2 || (!missingTable && !data?.state?.mangoV2),
     key: master
       ? createHmac("sha256", master)
@@ -127,15 +136,9 @@ export function cloudApp() {
       let backend = storage.ok ? "database" : "requires login";
       if (storage.status === 404) {
         if (env().admin) {
-          // Read-only readiness check. Only an authenticated workspace can create storage.
-          const probe = await fetch(url + "/storage/v1/bucket", {
-            headers: {
-              apikey: env().admin,
-              Authorization: "Bearer " + env().admin,
-            },
-            signal: AbortSignal.timeout(5000),
-          });
-          backend = probe.ok ? "private storage" : "migration required";
+          backend = (await privateBucket(env()))
+            ? "private storage"
+            : "migration required";
         } else {
           const legacy = await fetch(
             url + "/rest/v1/mango_crm_leads?select=owner_id&limit=0",
@@ -244,13 +247,26 @@ export function cloudApp() {
         auth: { persistSession: false, autoRefreshToken: false },
       });
       const wid = req.path.split("/").pop();
-      const result = await client
-        .from(table)
-        .select("owner_id")
-        .contains("state", { mangoV2: { workspaces: [{ id: wid }] } })
-        .single();
-      if (!result.data) throw fail(404, "Enquiry form unavailable.");
-      user = { id: result.data.owner_id };
+      if (req.query.ref) {
+        const [owner, signature] = String(req.query.ref).split(".");
+        if (
+          !/^[a-f0-9-]{36}$/.test(owner) ||
+          signature !==
+            createHmac("sha256", admin)
+              .update("enquiry:" + owner + ":" + wid)
+              .digest("base64url")
+        )
+          throw fail(404, "Enquiry form unavailable.");
+        user = { id: owner };
+      } else {
+        const result = await client
+          .from(table)
+          .select("owner_id")
+          .contains("state", { mangoV2: { workspaces: [{ id: wid }] } })
+          .single();
+        if (!result.data) throw fail(404, "Enquiry form unavailable.");
+        user = { id: result.data.owner_id };
+      }
     } else {
       const result = await client.auth.getUser();
       user = result.data.user;
