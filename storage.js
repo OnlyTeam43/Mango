@@ -1,6 +1,6 @@
 import { phone } from "./src/core.js";
 
-const tables = [
+export const tables = [
   "workspaces",
   "contacts",
   "events",
@@ -13,6 +13,8 @@ const tables = [
   "campaigns",
   "recipients",
   "decisions",
+  "devices",
+  "calls",
 ];
 export function snapshot(db) {
   const state = {
@@ -26,6 +28,9 @@ export function snapshot(db) {
         if (event.file) event.file = Buffer.from(event.file).toString("base64");
     state[table] = rows;
   }
+  state.limits = db
+    .prepare("select * from rate_limits where expires>?")
+    .all(Date.now());
   return state;
 }
 export function restore(db, state, owner) {
@@ -42,7 +47,7 @@ export function restore(db, state, owner) {
         fields.map(() => "?").join(",") +
         ")",
     );
-    for (const row of state[table]) {
+    for (const row of state[table] || []) {
       if (table === "workspaces") {
         row.owner = owner;
         row.demo = 0;
@@ -52,15 +57,21 @@ export function restore(db, state, owner) {
       insert.run(...fields.map((k) => row[k] ?? null));
     }
   }
+  for (const limit of state.limits || [])
+    db.prepare("insert into rate_limits values(?,?,?)").run(
+      limit.bucket,
+      limit.hits,
+      limit.expires,
+    );
   return state.active;
 }
 
-export function migrateLegacy(
+export async function migrateLegacy(
   state,
   user,
   { workspace, run, add, task, log, now, clean },
 ) {
-  const wid = workspace(
+  const wid = await workspace(
     user.id,
     clean(state.brandProfile?.companyName) || "My business",
   );
@@ -91,7 +102,7 @@ export function migrateLegacy(
           : "Import";
     const cid =
       phones.get(mobile) ||
-      add(
+      (await add(
         { id: wid, delay: 24 },
         {
           name: clean(item.name) || mobile || item.email || "Contact",
@@ -104,11 +115,11 @@ export function migrateLegacy(
         stage,
         time(item.createdAt),
         false,
-      );
+      ));
     if (mobile) phones.set(mobile, cid);
     keys.set(item.id, cid);
     if (item.memory?.summary)
-      run(
+      await run(
         "UPDATE contacts SET memory=?,updated=? WHERE id=?",
         clean(item.memory?.summary, 4000),
         time(item.updatedAt),
@@ -126,10 +137,10 @@ export function migrateLegacy(
     ]
       .filter(Boolean)
       .join(" · ");
-    if (detail) log(wid, cid, "Note", detail, time(item.createdAt));
+    if (detail) await log(wid, cid, "Note", detail, time(item.createdAt));
     for (const msg of item.messages || [])
       if (msg.text)
-        log(
+        await log(
           wid,
           cid,
           msg.channel === "whatsapp" ? "WhatsApp" : "Message",
@@ -138,7 +149,7 @@ export function migrateLegacy(
         );
     for (const event of item.timeline || [])
       if (event.summary)
-        log(
+        await log(
           wid,
           cid,
           event.type === "note" ? "Note" : "Activity",
@@ -150,7 +161,7 @@ export function migrateLegacy(
     if (keys.has(d.contactId)) keys.set(d.id, keys.get(d.contactId));
   for (const n of state.notes || [])
     if (n.body)
-      log(
+      await log(
         wid,
         keys.get(n.entityId) || null,
         "Note",
@@ -159,14 +170,14 @@ export function migrateLegacy(
       );
   for (const t of state.tasks || [])
     if (t.title) {
-      const tid = task(
+      const tid = await task(
         wid,
         keys.get(t.contactId) || null,
         clean(t.title, 300),
         time(t.dueAt),
       );
       if (t.done)
-        run(
+        await run(
           "UPDATE tasks SET status='Done',completed=? WHERE id=?",
           time(t.dueAt),
           tid,

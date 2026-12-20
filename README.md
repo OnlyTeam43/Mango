@@ -2,7 +2,7 @@
 
 Mango is a CRM for businesses across industries. Track enquiries from referrals, phone calls, websites, social channels, trade shows and walk-ins. Use contact types for customers, clients, vendors, suppliers, distributors and partners. Instagram is optional.
 
-A tablet-first pilot for one owner managing multiple businesses. City is free text, with Indian rupees, IST scheduling and Indian local phone numbers as defaults. Include the international calling code with a leading + for other countries.
+A tablet-first CRM with separate workspaces and a shared calling team in PostgreSQL mode. City is free text, with Indian rupees, IST scheduling and Indian local phone numbers as defaults. Include the international calling code with a leading + for other countries.
 
 ## Run
 
@@ -20,10 +20,18 @@ Open http://localhost:3000. With Supabase configured, use Continue with Google. 
 
 - Create a lead from Leads, share the enquiry form with people who can access this server, or import an Excel or CSV file. The template is in public/Mango-Contacts.xlsx. Each valid new number creates one contact, pipeline lead and follow-up. Up to 10,000 rows per file and 5 MB. Mark Consent for group invitations and Marketing for campaigns independently, only with permission.
 - Open a person from Leads, Contacts, Tasks or Pipeline. Call, WhatsApp and SMS shortcuts open the installed app when available. Record the result and paste or summarise the reply. Saving a confirmed sent message schedules checks by default after two and seven days. Recording a reply replaces those checks. A date specified with an update takes priority. Moving a deal to Won or Lost closes all open tasks for that lead.
-- Save notes privately within the business or assign them to a lead. Text drafts are kept in the current tab. Attachments up to 8 MB each are stored in SQLite. Use slash-separated folder paths. Review scheduled work under Tasks. Web Push requires a running server, an active session, HTTPS or localhost, permission and a compatible browser. Enable reminders for the current business on each device.
+- Save notes privately within the business or assign them to a lead. Text drafts are kept in the current tab. The app accepts attachments up to 8 MB, subject to hosting limits. Use slash-separated folder paths. Review scheduled work under Tasks. Web Push requires a running server, an active session, HTTPS or localhost, permission and a compatible browser. Enable reminders for the current business on each device.
 - WhatsApp provides a personal message list, template library, scheduled manual campaign queues and invitation tracking. Mango cannot read WhatsApp, verify delivery, sync members or send in the background. Confirm actual outcomes manually. The group planner reserves places up to 1,024 including admins. Check the actual group limit and count in WhatsApp.
 
+## Calls
+
+Open Calls → Link phone to generate a device key. Pair a dedicated business line with [Mango Calls](android/README.md). This Android app is separate from the screen bubble. New incoming numbers create Phone leads. A retry does not duplicate the same event. Outgoing calls update known contacts only. The dashboard groups the selected IST day into Missed, Connected and Not connected. Positive duration can include voicemail. Review the outcome with the caller.
+
+Monga schedules immediate missed-call callbacks, one-hour retries and a 15-minute outcome check after a connection. No agreement or marketing permission is inferred. A repeat sync replaces only the relevant automatic callback task. Completed deals are excluded. Android scheduling is best effort.
+
 ## Monga
+
+“Plan my day” and “Who should I call?” rank due work locally even when Gemini is configured. A smoothed win rate from at least ten closed deals per source breaks priority ties. This score is not a calibrated probability. “Search notes tractor” runs local TF-IDF similarity over up to 300 recent notes for the selected lead or opted-in personal notes. These paths send no prompt to Gemini.
 
 Use **Settings → AI API key** to test and save a Google Gemini API key for this business. Test connection requests a short Gemini reply with no lead data. Auto tries distinct models on unavailable endpoints or temporary service errors. Selecting a specific model pins that model. Use Monga Brain below to define services, communication style, rules and approved corrections. Without a key the app offers local reports, recent activity and template drafts. Saved preferences and approved lead memory are included as context in later requests. This does not train a model.
 
@@ -68,8 +76,8 @@ Import the repository root with Node 24. The checked-in vercel.json selects Vite
 
 Production uses Supabase Google OAuth with PKCE and HttpOnly cookies. Set NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY and MANGO_SITE_URL to match the project and deployed HTTPS origin. Allow the exact /auth/callback URL in Supabase and enable Google. Keep service credentials server-only. An optional stable MANGO_ENCRYPTION_KEY protects workspace Gemini keys independently of service key rotation. A key change requires re-entering those Gemini keys.
 
-The preferred database schema is supabase/migrations/0007_crm_state_snapshot.sql with owner row policies. Existing owner data is retained alongside the new mangoV2 snapshot. On first login the app reads the owner's earlier CRM contacts, deals, notes, tasks, Mango Space leads and documents from available tables, excluding known sample IDs. Legacy imports are a one-time migration. Unsupported legacy fields remain in their original tables.
+For new deployments follow the [Postgres cutover](POSTGRES.md). The legacy database schema is supabase/migrations/0007_crm_state_snapshot.sql with owner row policies. Existing owner data is retained alongside the new mangoV2 snapshot. On first login the app reads the owner's earlier CRM contacts, deals, notes, tasks, Mango Space leads and documents from available tables, excluding known sample IDs. Legacy imports are a one-time migration. Unsupported legacy fields remain in their original tables.
 
 If the snapshot table is missing, production uses a private Supabase Storage bucket named mango-private-crm-v2 with per-owner paths. The Vercel build verifies this by writing, reading and removing an isolated marker. Without a service role key the older mango-vault bucket requires migration 0003 and its owner policies. Do not switch bucket modes while active. Apply 0007 to transition from private storage to database snapshots on the next visit. Keep the original bucket during the transition and back up before migrations.
 
-Vercel uses SQLite only for per-request processing. Writes complete in Supabase before acknowledgement. File uploads and large snapshots are subject to Vercel payload limits. Background Web Push requires an always-on worker and is not supported in this serverless configuration.
+Only legacy snapshot mode restores SQLite per request. With MANGO_DATABASE_URL, normal requests use PostgreSQL directly. Writes complete in Supabase before acknowledgement. File uploads and large snapshots are subject to Vercel payload limits. Background Web Push requires an always-on worker and is not supported in this serverless configuration.

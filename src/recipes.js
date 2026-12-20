@@ -37,6 +37,11 @@ export function personalize(body, c, w) {
 }
 export function draftFor(c, w) {
   if (c.draft) return c.draft;
+  if (["Missed", "Not connected"].includes(c.lastStatus))
+    return personalize(
+      "Hello, this is {{Business}} following up on your call. What can we help you with, and when would be a good time to call back?",
+      c, w,
+    );
   if (c.lastStatus === "No answer" || c.lastStatus === "Busy")
     return (
       "Hi " +

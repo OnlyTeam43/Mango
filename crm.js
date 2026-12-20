@@ -1,3 +1,5 @@
+import { installCalls } from "./calls.js";
+import { rateKey } from "./limits.js";
 import { setup } from "./workflow.js";
 import express from "express";
 import { DatabaseSync } from "node:sqlite";
@@ -9,16 +11,33 @@ import {
   createHash,
 } from "node:crypto";
 import { mkdirSync } from "node:fs";
-import { contactTypes, stages, sources, closed, phone, batch, matches } from "./src/core.js";
+import {
+  contactTypes,
+  stages,
+  sources,
+  closed,
+  phone,
+  batch,
+  matches,
+} from "./src/core.js";
 import { migrateLegacy, restore, snapshot } from "./storage.js";
-export function createCRM(cloud = null) {
+export async function createCRM(cloud = null) {
   if (!cloud && process.env.DB_PATH !== ":memory:")
     mkdirSync("data", { recursive: true });
-  const db = new DatabaseSync(
-    cloud ? ":memory:" : process.env.DB_PATH || "data/mango.sqlite",
-  );
-  db.exec(`
+  const pg = cloud?.db;
+  const db =
+    pg ||
+    new DatabaseSync(
+      cloud ? ":memory:" : process.env.DB_PATH || "data/mango.sqlite",
+    );
+  if (!pg)
+    db.exec(`
 PRAGMA journal_mode=WAL;
+CREATE TABLE IF NOT EXISTS devices(id TEXT PRIMARY KEY,w TEXT,name TEXT,token TEXT,expires TEXT);
+CREATE TABLE IF NOT EXISTS calls(id TEXT PRIMARY KEY,w TEXT,c TEXT,at TEXT,direction TEXT,status TEXT,seconds INTEGER,device TEXT);
+CREATE INDEX IF NOT EXISTS phone_history ON calls(w,c,at DESC);
+CREATE INDEX IF NOT EXISTS call_feed ON calls(w,at DESC);
+CREATE TABLE IF NOT EXISTS rate_limits(bucket TEXT PRIMARY KEY,hits INTEGER,expires INTEGER);
 CREATE TABLE IF NOT EXISTS accounts(id TEXT PRIMARY KEY,email TEXT UNIQUE,pass TEXT,salt TEXT);
 CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY,account TEXT,workspace TEXT,expires INTEGER);
 CREATE TABLE IF NOT EXISTS workspaces(id TEXT PRIMARY KEY,owner TEXT,name TEXT,demo INTEGER,delay INTEGER DEFAULT 24);
@@ -31,7 +50,9 @@ CREATE TABLE IF NOT EXISTS receipts(w TEXT,ref TEXT,contact TEXT, PRIMARY KEY(w,
 CREATE INDEX IF NOT EXISTS event_contact ON events(w,c);
 CREATE INDEX IF NOT EXISTS task_contact ON tasks(w,c);
 `);
-  const app = express(),
+  const app = express()
+      .enable("case sensitive routing")
+      .enable("strict routing"),
     sql = (s) => db.prepare(s),
     one = (s, ...p) => sql(s).get(...p),
     run = (s, ...p) => sql(s).run(...p),
@@ -46,10 +67,11 @@ CREATE INDEX IF NOT EXISTS task_contact ON tasks(w,c);
       .trim()
       .slice(0, n);
   }
-  function transaction(fn) {
+  async function transaction(fn) {
+    if (pg) return pg.transaction(fn);
     db.exec("BEGIN IMMEDIATE");
     try {
-      const out = fn();
+      const out = await fn();
       db.exec("COMMIT");
       return out;
     } catch (e) {
@@ -57,9 +79,9 @@ CREATE INDEX IF NOT EXISTS task_contact ON tasks(w,c);
       throw e;
     }
   }
-  function log(w, c, kind, body, at = now()) {
+  async function log(w, c, kind, body, at = now()) {
     const eid = id();
-    run(
+    await run(
       "INSERT INTO events(id,w,c,kind,body,at) VALUES(?,?,?,?,?,?)",
       eid,
       w,
@@ -70,7 +92,7 @@ CREATE INDEX IF NOT EXISTS task_contact ON tasks(w,c);
     );
     return eid;
   }
-  function task(
+  async function task(
     w,
     c,
     title,
@@ -84,7 +106,7 @@ CREATE INDEX IF NOT EXISTS task_contact ON tasks(w,c);
       "Enter the task and time.",
     );
     const tid = id();
-    run(
+    await run(
       "INSERT INTO tasks(id,w,c,title,due,status,auto,priority,repeat) VALUES(?,?,?,?,?,'Open',?,?,?)",
       tid,
       w,
@@ -97,15 +119,15 @@ CREATE INDEX IF NOT EXISTS task_contact ON tasks(w,c);
     );
     return tid;
   }
-  function next(w, c, stage, hours) {
-    run(
+  async function next(w, c, stage, hours) {
+    await run(
       "UPDATE tasks SET status='Cancelled' WHERE w=? AND c=? AND status='Open' AND (auto=1 OR ?=1)",
       w,
       c,
       +closed(stage),
     );
     if (!closed(stage))
-      task(
+      await task(
         w,
         c,
         [
@@ -136,22 +158,24 @@ CREATE INDEX IF NOT EXISTS task_contact ON tasks(w,c);
       name,
       mobile || null,
       clean(p.city),
-      contactTypes.includes(p.audience)
-        ? p.audience
-        : "Customer",
+      contactTypes.includes(p.audience) ? p.audience : "Customer",
       p.consent === true || p.consent === 1 ? 1 : 0,
       amount,
     ];
   }
-  function add(w, p, stage = "New", at = now(), schedule = true) {
+  async function add(w, p, stage = "New", at = now(), schedule = true) {
     const c = id(),
       [name, mobile, city, audience, consent, amount] = fields(p);
     check(
       !mobile ||
-        !one("SELECT 1 FROM contacts WHERE w=? AND phone=?", w.id, mobile),
+        !(await one(
+          "SELECT 1 FROM contacts WHERE w=? AND phone=?",
+          w.id,
+          mobile,
+        )),
       "This number is already in Contacts.",
     );
-    run(
+    await run(
       "INSERT INTO contacts(id,w,name,phone,city,audience,consent,stage,source,amount,created,updated,version) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,1)",
       c,
       w.id,
@@ -166,7 +190,7 @@ CREATE INDEX IF NOT EXISTS task_contact ON tasks(w,c);
       at,
       at,
     );
-    log(
+    await log(
       w.id,
       c,
       "Activity",
@@ -174,21 +198,33 @@ CREATE INDEX IF NOT EXISTS task_contact ON tasks(w,c);
       at,
     );
     if (consent)
-      log(w.id, c, "Consent", "WhatsApp invitation permission recorded", at);
-    if (clean(p.note)) log(w.id, c, "Note", clean(p.note, 4000), at);
+      await log(
+        w.id,
+        c,
+        "Consent",
+        "WhatsApp invitation permission recorded",
+        at,
+      );
+    if (clean(p.note)) await log(w.id, c, "Note", clean(p.note, 4000), at);
     if (p.tags)
-      run("UPDATE contacts SET tags=? WHERE id=?", clean(p.tags, 400), c);
+      await run("UPDATE contacts SET tags=? WHERE id=?", clean(p.tags, 400), c);
     if (p.marketing === true) {
-      run("UPDATE contacts SET marketing=1 WHERE id=?", c);
-      log(w.id, c, "Consent", "WhatsApp campaign permission recorded", at);
+      await run("UPDATE contacts SET marketing=1 WHERE id=?", c);
+      await log(
+        w.id,
+        c,
+        "Consent",
+        "WhatsApp campaign permission recorded",
+        at,
+      );
     }
-    if (schedule && stage) next(w.id, c, stage, w.delay);
+    if (schedule && stage) await next(w.id, c, stage, w.delay);
     return c;
   }
-  function workspace(owner, name) {
+  async function workspace(owner, name) {
     check(clean(name), "Enter a workspace name.");
     const w = { id: id(), delay: 24 };
-    run(
+    await run(
       "INSERT INTO workspaces VALUES(?,?,?,?,?)",
       w.id,
       owner,
@@ -198,8 +234,8 @@ CREATE INDEX IF NOT EXISTS task_contact ON tasks(w,c);
     );
     return w.id;
   }
-  const rates = new Map();
-  app.use("/api", express.json({ limit: "18mb" }), (req, res, next) => {
+
+  app.use("/api", express.json({ limit: "18mb" }), async (req, res, next) => {
     res.set("Cache-Control", "no-store");
     if (req.method === "POST")
       check(
@@ -230,8 +266,23 @@ CREATE INDEX IF NOT EXISTS task_contact ON tasks(w,c);
         res.write(JSON.stringify({ delta }) + "\n");
       };
     }
+    if (pg) {
+      req.session = {
+        workspace: cloud.active,
+        account: cloud.owner,
+        token: cloud.user.id,
+      };
+      if (
+        cloud.role === "caller" &&
+        ["/gemini-check", "/team", "/devices"].includes(req.path)
+      )
+        return res
+          .status(403)
+          .json({ error: "Workspace owner access required." });
+      return next();
+    }
     if (cloud) {
-      req.session = one("SELECT * FROM sessions");
+      req.session = await one("SELECT * FROM sessions");
       const json = res.json.bind(res);
       if (
         (req.method === "POST" && req.path !== "/gemini-check") ||
@@ -253,16 +304,16 @@ CREATE INDEX IF NOT EXISTS task_contact ON tasks(w,c);
     }
     const token =
       req.headers.cookie?.match(/(?:^|; *)mango=([a-f0-9]+)/)?.[1] || "";
-    req.session = one(
+    req.session = await one(
       "SELECT * FROM sessions WHERE token=? AND expires>?",
       key(token),
       Date.now(),
     );
     next();
   });
-  function requireUser(req) {
+  async function requireUser(req) {
     check(req.session, "Please sign in again.", 401);
-    const w = one(
+    const w = await one(
       "SELECT * FROM workspaces WHERE owner=? AND id=?",
       req.session.account,
       req.session.workspace,
@@ -271,12 +322,12 @@ CREATE INDEX IF NOT EXISTS task_contact ON tasks(w,c);
     return w;
   }
   if (!cloud)
-    app.post("/api/access", (req, res) => {
+    app.post("/api/access", async (req, res) => {
       const { action, password = "", name } = req.body,
         email = clean(req.body.email, 200).toLowerCase();
       if (action === "logout") {
         if (req.session)
-          run("DELETE FROM sessions WHERE token=?", req.session.token);
+          await run("DELETE FROM sessions WHERE token=?", req.session.token);
         res.clearCookie("mango");
         return res.json({});
       }
@@ -284,13 +335,15 @@ CREATE INDEX IF NOT EXISTS task_contact ON tasks(w,c);
         ["register", "login"].includes(action),
         "Choose sign in or create an account.",
       );
-      const bucket = Math.floor(Date.now() / 60000),
-        limit = rates.get(bucket) || 0;
-      check(limit < 40, "Please retry in a minute.", 429);
-      rates.set(bucket, limit + 1);
-      rates.delete(bucket - 1);
+      await run("DELETE FROM rate_limits WHERE expires<=?", Date.now());
+      const limit = await one(
+        "INSERT INTO rate_limits VALUES(?,1,?) ON CONFLICT(bucket) DO UPDATE SET hits=rate_limits.hits+1 RETURNING hits",
+        rateKey(req, "login"),
+        Date.now() + 120000,
+      );
+      check(limit.hits <= 40, "Please retry in a minute.", 429);
       const token = randomBytes(32).toString("hex");
-      transaction(() => {
+      await transaction(async () => {
         let owner = id(),
           wid;
         {
@@ -302,20 +355,23 @@ CREATE INDEX IF NOT EXISTS task_contact ON tasks(w,c);
           );
           if (action === "register") {
             check(
-              !one("SELECT 1 FROM accounts WHERE email=?", email),
+              !(await one("SELECT 1 FROM accounts WHERE email=?", email)),
               "Email registered. Sign in instead.",
             );
             const salt = id();
-            run(
+            await run(
               "INSERT INTO accounts VALUES(?,?,?,?)",
               owner,
               email,
               scryptSync(password, salt, 64).toString("hex"),
               salt,
             );
-            wid = workspace(owner, name);
+            wid = await workspace(owner, name);
           } else {
-            const user = one("SELECT * FROM accounts WHERE email=?", email);
+            const user = await one(
+              "SELECT * FROM accounts WHERE email=?",
+              email,
+            );
             check(
               user &&
                 timingSafeEqual(
@@ -325,10 +381,11 @@ CREATE INDEX IF NOT EXISTS task_contact ON tasks(w,c);
               "Incorrect email or password.",
             );
             owner = user.id;
-            wid = one("SELECT id FROM workspaces WHERE owner=?", owner).id;
+            wid = (await one("SELECT id FROM workspaces WHERE owner=?", owner))
+              .id;
           }
         }
-        run(
+        await run(
           "INSERT INTO sessions VALUES(?,?,?,?)",
           key(token),
           owner,
@@ -345,7 +402,7 @@ CREATE INDEX IF NOT EXISTS task_contact ON tasks(w,c);
         })
         .json({});
     });
-  const flow = setup({
+  const flow = await setup({
     app,
     cloud,
     db,
@@ -361,13 +418,13 @@ CREATE INDEX IF NOT EXISTS task_contact ON tasks(w,c);
     transaction,
     now,
   });
-  if (cloud) {
+  if (cloud && !pg) {
     try {
-      transaction(() => {
+      await transaction(async () => {
         const { state, user } = cloud;
         const active = state.mangoV2
           ? restore(db, state.mangoV2, user.id)
-          : migrateLegacy(state, user, {
+          : await migrateLegacy(state, user, {
               workspace,
               run,
               add,
@@ -376,7 +433,7 @@ CREATE INDEX IF NOT EXISTS task_contact ON tasks(w,c);
               now,
               clean,
             });
-        run(
+        await run(
           "INSERT INTO sessions VALUES(?,?,?,?)",
           id(),
           user.id,
@@ -389,14 +446,23 @@ CREATE INDEX IF NOT EXISTS task_contact ON tasks(w,c);
       throw e;
     }
 
+    app.locals.exportSnapshot = () => {
+      try {
+        return snapshot(db);
+      } finally {
+        db.close();
+      }
+    };
     app.use((req, res, next) => {
       res.once("close", () => db.close());
       next();
     });
-  } else {
+  } else if (!pg) {
     // Only purge records owned by the obsolete sample workspaces.
-    transaction(() => {
-      for (const { id: w } of all("select id from workspaces where demo=1")) {
+    await transaction(async () => {
+      for (const { id: w } of await all(
+        "select id from workspaces where demo=1",
+      )) {
         for (const table of [
           "contacts",
           "events",
@@ -411,61 +477,111 @@ CREATE INDEX IF NOT EXISTS task_contact ON tasks(w,c);
           "decisions",
           "pushes",
         ])
-          run("DELETE FROM " + table + " WHERE w=?", w);
-        run("DELETE FROM sessions WHERE workspace=?", w);
-        run("DELETE FROM workspaces WHERE id=?", w);
+          await run("DELETE FROM " + table + " WHERE w=?", w);
+        await run("DELETE FROM sessions WHERE workspace=?", w);
+        await run("DELETE FROM workspaces WHERE id=?", w);
       }
     });
     app.get("/api/config", (req, res) => res.json({ provider: "local" }));
   }
-  app.get("/api/state", (req, res) => {
+  installCalls({
+    app,
+    cloud,
+    one,
+    all,
+    run,
+    requireUser,
+    transaction,
+    check,
+    clean,
+    add,
+    log,
+    task,
+    now,
+  });
+  if (pg) {
+    app.post("/api/team", async (req, res) => {
+      const w = await requireUser(req);
+      const { action, value, workspace } = req.body;
+      check(
+        cloud.role === "owner" && workspace === w.id,
+        "Workspace owner access required.",
+        403,
+      );
+      check(["list", "add", "remove"].includes(action));
+      if (action !== "list")
+        await transaction(() => pg.team(action, clean(value, 300)));
+      res.json({ members: await pg.team("list") });
+    });
+  }
+  app.get("/api/state", async (req, res) => {
     if (!req.session) return res.json(null);
-    const w = requireUser(req),
-      from = (t) => all("SELECT * FROM " + t + " WHERE w=?", w.id);
+    const w = await requireUser(req),
+      from = async (t) => await all("SELECT * FROM " + t + " WHERE w=?", w.id);
     res.json({
       w,
       enquiryRef: cloud?.enquiryRef?.(w.id),
       email:
-        cloud?.user.email ||
-        one("select email from accounts where id=?", w.owner)?.email,
-      ...flow.state(w),
-      spaces: all("SELECT id,name FROM workspaces WHERE owner=?", w.owner),
-      contacts: all(
+        cloud?.user.email ??
+        (await one("select email from accounts where id=?", w.owner))?.email,
+      ...(await flow.state(w)),
+      role: cloud?.role || "owner",
+      relational: !!pg,
+      spaces: pg
+        ? await pg.spaces()
+        : await all("SELECT id,name FROM workspaces WHERE owner=?", w.owner),
+      contacts: await all(
         "SELECT * FROM contacts WHERE w=? ORDER BY created DESC,rowid DESC",
         w.id,
       ),
-      groups: from("groups"),
-      invites: from("invites"),
-      tasks: all(
+      groups: await from("groups"),
+      invites: await from("invites"),
+      tasks: await all(
         "SELECT * FROM tasks WHERE w=? AND status='Open' ORDER BY due",
         w.id,
       ),
-      events: all(
-        "SELECT id,c,body,at,folder,tags,pinned,filename,mime FROM events WHERE w=? AND kind='Note' ORDER BY pinned DESC,at DESC",
+      events: await all(
+        "SELECT id,c,body,at,folder,tags,pinned,filename,mime FROM events WHERE w=? AND kind='Note' AND (c IS NOT NULL OR ?=1) ORDER BY pinned DESC,at DESC",
         w.id,
+        +(cloud?.role !== "caller"),
       ),
     });
   });
-  app.get("/api/history/:c", (req, res) =>
+  app.get("/api/history/:c", async (req, res) =>
     res.json(
-      all(
+      await all(
         "SELECT id,c,kind,body,at,filename,mime FROM events WHERE w=? AND c=? ORDER BY at DESC,rowid DESC",
-        requireUser(req).id,
+        (await requireUser(req)).id,
         req.params.c,
       ),
     ),
   );
-  app.post("/api/enquiry/:id", (req, res) => {
+  app.post("/api/enquiry/:id", async (req, res) => {
     const p = req.body,
-      w = one("SELECT * FROM workspaces WHERE id=?", req.params.id);
+      w = await one("SELECT * FROM workspaces WHERE id=?", req.params.id);
+    if (!pg) {
+      await run("DELETE FROM rate_limits WHERE expires<=?", Date.now());
+      const result = await one(
+        "INSERT INTO rate_limits VALUES(?,1,?) ON CONFLICT(bucket) DO UPDATE SET hits=rate_limits.hits+1 RETURNING hits",
+        rateKey(req, req.params.id),
+        Date.now() + 120000,
+      );
+      check(result.hits <= 20, "Please retry in a minute.", 429);
+    }
     check(
       w && phone(p.phone) && clean(p.name) && clean(p.note) && clean(p.ref),
       "Enter your name, mobile and enquiry.",
     );
-    transaction(() => {
-      if (one("SELECT 1 FROM receipts WHERE w=? AND ref=?", w.id, clean(p.ref)))
+    await transaction(async () => {
+      if (
+        await one(
+          "SELECT 1 FROM receipts WHERE w=? AND ref=?",
+          w.id,
+          clean(p.ref),
+        )
+      )
         return;
-      const existing = one(
+      const existing = await one(
         "SELECT * FROM contacts WHERE w=? AND phone=?",
         w.id,
         phone(p.phone),
@@ -473,31 +589,32 @@ CREATE INDEX IF NOT EXISTS task_contact ON tasks(w,c);
       let c;
       if (existing) {
         c = existing.id;
-        log(w.id, c, "Note", "Website enquiry · " + clean(p.note, 2000));
+        await log(w.id, c, "Note", "Website enquiry · " + clean(p.note, 2000));
         if (p.consent === true && !existing.consent)
-          log(
+          await log(
             w.id,
             c,
             "Activity",
             "WhatsApp invitation requested on the form. Confirm permission with this existing contact before enabling it.",
           );
-        run(
+        await run(
           "UPDATE contacts SET lastStatus='Replied',lastAt=?,draft='' WHERE id=?",
           now(),
           c,
         );
         const stage = existing.stage || "New";
-        run(
+        await run(
           "UPDATE contacts SET stage=?,updated=?,version=version+1 WHERE w=? AND id=?",
           stage,
           now(),
           w.id,
           c,
         );
-        if (closed(stage)) task(w.id, c, "Review returning customer", now(), 1);
-        else next(w.id, c, stage, w.delay);
+        if (closed(stage))
+          await task(w.id, c, "Review returning customer", now(), 1);
+        else await next(w.id, c, stage, w.delay);
       } else
-        c = add(w, {
+        c = await add(w, {
           name: p.name,
           phone: p.phone,
           city: p.city,
@@ -505,39 +622,63 @@ CREATE INDEX IF NOT EXISTS task_contact ON tasks(w,c);
           source: "Website",
           consent: p.consent === true,
         });
-      run("INSERT INTO receipts VALUES(?,?,?)", w.id, clean(p.ref), c);
+      await run("INSERT INTO receipts VALUES(?,?,?)", w.id, clean(p.ref), c);
     });
     res.json({ ok: true });
   });
-  app.post("/api/action", (req, res) => {
-    const w = requireUser(req),
+  app.post("/api/action", async (req, res) => {
+    const w = await requireUser(req),
       p = req.body,
       a = p.action;
+    if (cloud?.role === "caller")
+      check(
+        [
+          "switch",
+          "lead",
+          "edit",
+          "interaction",
+          "task",
+          "done",
+          "reschedule",
+          "note",
+          "revise",
+        ].includes(a),
+        "Owner access required.",
+        403,
+      );
     check(
       w.id === p.workspace,
       "This tab changed businesses. Refresh before saving.",
       409,
     );
-    const contact = () => {
-      const c = one("SELECT * FROM contacts WHERE id=? AND w=?", p.id, w.id);
+    const contact = async () => {
+      const c = await one(
+        "SELECT * FROM contacts WHERE id=? AND w=?",
+        p.id,
+        w.id,
+      );
       check(c, "Contact not found");
       return c;
     };
     res.json(
-      transaction(() => {
+      await transaction(async () => {
         switch (a) {
           case "switch":
           case "workspace": {
             const target =
-              a === "workspace" ? workspace(w.owner, p.name) : p.id;
+              a === "workspace" ? await workspace(w.owner, p.name) : p.id;
+            if (pg) {
+              await pg.switchTo(target, a === "workspace");
+              break;
+            }
             check(
-              one(
+              await one(
                 "SELECT id FROM workspaces WHERE id=? AND owner=?",
                 target,
                 w.owner,
               ),
             );
-            run(
+            await run(
               "UPDATE sessions SET workspace=? WHERE token=?",
               target,
               req.session.token,
@@ -546,7 +687,7 @@ CREATE INDEX IF NOT EXISTS task_contact ON tasks(w,c);
           }
           case "settings":
             check(clean(p.name) && [1, 12, 24, 48, 72].includes(+p.delay));
-            run(
+            await run(
               "UPDATE workspaces SET name=?,delay=? WHERE id=?",
               clean(p.name),
               +p.delay,
@@ -554,9 +695,9 @@ CREATE INDEX IF NOT EXISTS task_contact ON tasks(w,c);
             );
             break;
           case "lead":
-            return { id: add(w, p) };
+            return { id: await add(w, p) };
           case "edit": {
-            const c = contact();
+            const c = await contact();
             check(
               c.version === p.version,
               "Contact changed. Reopen it before saving.",
@@ -565,12 +706,12 @@ CREATE INDEX IF NOT EXISTS task_contact ON tasks(w,c);
             const [name, mobile, city, audience, consent, amount] = fields(p);
             check(
               !mobile ||
-                !one(
+                !(await one(
                   "SELECT id FROM contacts WHERE phone=? AND w=? AND id<>?",
                   mobile,
                   w.id,
                   c.id,
-                ),
+                )),
               "Duplicate number.",
             );
             check(stages.includes(p.stage) || (!c.stage && !p.stage));
@@ -580,7 +721,7 @@ CREATE INDEX IF NOT EXISTS task_contact ON tasks(w,c);
               "Record the loss reason first.",
             );
             if (stage !== c.stage) {
-              log(
+              await log(
                 w.id,
                 c.id,
                 "Stage",
@@ -589,10 +730,10 @@ CREATE INDEX IF NOT EXISTS task_contact ON tasks(w,c);
                   stage +
                   (stage === "Lost" ? " · " + clean(p.reason) : ""),
               );
-              next(w.id, c.id, stage, w.delay);
+              await next(w.id, c.id, stage, w.delay);
             }
             if (p.tags !== undefined)
-              run(
+              await run(
                 "UPDATE contacts SET tags=? WHERE id=?",
                 clean(p.tags, 400),
                 c.id,
@@ -602,8 +743,12 @@ CREATE INDEX IF NOT EXISTS task_contact ON tasks(w,c);
                 mobile === c.phone &&
                 (p.marketing === true || p.marketing === 1);
               if (+allow !== c.marketing) {
-                run("UPDATE contacts SET marketing=? WHERE id=?", +allow, c.id);
-                log(
+                await run(
+                  "UPDATE contacts SET marketing=? WHERE id=?",
+                  +allow,
+                  c.id,
+                );
+                await log(
                   w.id,
                   c.id,
                   "Consent",
@@ -612,7 +757,7 @@ CREATE INDEX IF NOT EXISTS task_contact ON tasks(w,c);
               }
             }
             if (consent !== c.consent)
-              log(
+              await log(
                 w.id,
                 c.id,
                 "Consent",
@@ -627,12 +772,12 @@ CREATE INDEX IF NOT EXISTS task_contact ON tasks(w,c);
               audience !== c.audience ||
               stage === "Lost"
             )
-              run(
+              await run(
                 "DELETE FROM invites WHERE w=? AND c=? AND status='Queued'",
                 w.id,
                 c.id,
               );
-            run(
+            await run(
               "UPDATE contacts SET name=?,phone=?,city=?,audience=?,consent=?,amount=?,stage=?,updated=?,version=version+1 WHERE id=? AND w=?",
               name,
               mobile,
@@ -654,23 +799,73 @@ CREATE INDEX IF NOT EXISTS task_contact ON tasks(w,c);
             );
             const out = batch(
               p.rows,
-              all("SELECT phone FROM contacts WHERE w=?", w.id).map(
+              (await all("SELECT phone FROM contacts WHERE w=?", w.id)).map(
                 (r) => r.phone,
               ),
             );
             const at = now();
-            for (const r of out.added)
-              add(
-                w,
-                {
+            if (pg) {
+              const events = [],
+                tasks = [],
+                contacts = [];
+              for (const r of out.added) {
+                const [name, mobile, city, audience, consent] = fields({
                   ...r,
                   phone: "+" + r.phone,
                   audience: p.audience,
+                });
+                const c = id();
+                contacts.push({
+                  id: c,
+                  w: w.id,
+                  name,
+                  phone: mobile,
+                  city,
+                  audience,
+                  consent,
+                  marketing: +r.marketing,
+                  amount: 0,
+                  stage: "New",
                   source: "Import",
-                },
-                "New",
-                at,
-              );
+                  created: at,
+                  updated: at,
+                });
+                const event = (kind, body) =>
+                  events.push({ id: id(), w: w.id, c, kind, body, at });
+                event("Activity", "Lead created · New");
+                if (consent)
+                  event("Consent", "WhatsApp invitation permission recorded");
+                if (r.marketing)
+                  event("Consent", "WhatsApp campaign permission recorded");
+                if (clean(r.note)) event("Note", clean(r.note, 4000));
+                tasks.push({
+                  id: id(),
+                  w: w.id,
+                  c,
+                  title: "Make first contact",
+                  due: new Date(
+                    Date.parse(at) + w.delay * 3600000,
+                  ).toISOString(),
+                  status: "Open",
+                  auto: 1,
+                });
+              }
+              await pg.bulk("contacts", contacts);
+              await pg.bulk("events", events);
+              await pg.bulk("tasks", tasks);
+            } else
+              for (const r of out.added)
+                await add(
+                  w,
+                  {
+                    ...r,
+                    phone: "+" + r.phone,
+                    audience: p.audience,
+                    source: "Import",
+                  },
+                  "New",
+                  at,
+                );
             return {
               added: out.added.length,
               invalid: out.invalid,
@@ -691,7 +886,7 @@ CREATE INDEX IF NOT EXISTS task_contact ON tasks(w,c);
             );
             const gid = p.id || id();
             if (p.id) {
-              const old = one(
+              const old = await one(
                 "SELECT * FROM groups WHERE id=? AND w=?",
                 p.id,
                 w.id,
@@ -701,23 +896,23 @@ CREATE INDEX IF NOT EXISTS task_contact ON tasks(w,c);
                 old.city !== clean(p.city) ||
                 old.audience !== clean(p.audience)
               )
-                run(
+                await run(
                   "DELETE FROM invites WHERE w=? AND g=? AND status='Queued'",
                   w.id,
                   p.id,
                 );
             }
             check(
-              !one(
+              !(await one(
                 "SELECT 1 FROM groups WHERE w=? AND url=? AND id<>?",
                 w.id,
                 p.url.split("?")[0],
                 gid,
-              ),
+              )),
               "Invite already registered.",
             );
-            run(
-              "INSERT OR REPLACE INTO groups VALUES(?,?,?,?,?,?,?)",
+            await run(
+              "INSERT INTO groups VALUES(?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,city=excluded.city,audience=excluded.audience,url=excluded.url,count=excluded.count WHERE groups.w=excluded.w",
               gid,
               w.id,
               clean(p.name),
@@ -730,14 +925,20 @@ CREATE INDEX IF NOT EXISTS task_contact ON tasks(w,c);
           }
           case "queue":
           case "invite": {
-            const g = one("SELECT * FROM groups WHERE id=? AND w=?", p.g, w.id);
+            const g = await one(
+              "SELECT * FROM groups WHERE id=? AND w=?",
+              p.g,
+              w.id,
+            );
             check(g);
             if (a === "queue") {
-              const list = all(
-                "SELECT * FROM contacts WHERE w=? ORDER BY created DESC",
-                w.id,
+              const list = (
+                await all(
+                  "SELECT * FROM contacts WHERE w=? ORDER BY created DESC",
+                  w.id,
+                )
               ).filter((c) => matches(c, g));
-              const taken = all(
+              const taken = await all(
                   "SELECT c,status FROM invites WHERE w=? AND g=?",
                   w.id,
                   g.id,
@@ -753,11 +954,21 @@ CREATE INDEX IF NOT EXISTS task_contact ON tasks(w,c);
                 .filter((c) => !known.has(c.id))
                 .slice(0, Math.max(0, room));
               const insert = sql("INSERT INTO invites VALUES(?,?,?,'Queued')");
-              for (const c of selected) insert.run(w.id, g.id, c.id);
+              if (pg)
+                await pg.bulk(
+                  "invites",
+                  selected.map((c) => ({
+                    w: w.id,
+                    g: g.id,
+                    c: c.id,
+                    status: "Queued",
+                  })),
+                );
+              else for (const c of selected) await insert.run(w.id, g.id, c.id);
               return { added: selected.length };
             }
-            const c = contact(),
-              old = one(
+            const c = await contact(),
+              old = await one(
                 "SELECT status FROM invites WHERE w=? AND g=? AND c=?",
                 w.id,
                 g.id,
@@ -775,20 +986,20 @@ CREATE INDEX IF NOT EXISTS task_contact ON tasks(w,c);
               );
             if (p.status === "Joined") {
               check(g.count < 1024, "Group full");
-              run("UPDATE groups SET count=count+1 WHERE id=?", g.id);
+              await run("UPDATE groups SET count=count+1 WHERE id=?", g.id);
             }
-            run(
+            await run(
               "UPDATE invites SET status=? WHERE w=? AND g=? AND c=?",
               p.status,
               w.id,
               g.id,
               c.id,
             );
-            log(w.id, c.id, "WhatsApp", g.name + " · " + p.status);
+            await log(w.id, c.id, "WhatsApp", g.name + " · " + p.status);
             break;
           }
           default:
-            return flow.action(w, p, contact);
+            return await flow.action(w, p, contact);
         }
         return { ok: true };
       }),
@@ -801,7 +1012,16 @@ CREATE INDEX IF NOT EXISTS task_contact ON tasks(w,c);
       }),
     );
   app.use((e, req, res, next) => {
-    const status = Number.isInteger(e.code) ? e.code : e.status || 500;
+    const status =
+      Number.isInteger(e.code) && e.code >= 400 && e.code <= 599
+        ? e.code
+        : e.status || 500;
+    if (status === 500)
+      console.error(
+        "CRM request failed",
+        e.code,
+        e.stack?.split("\n").slice(1, 4),
+      );
     res.status(status).json({
       error: status === 500 ? "Could not save. Try again." : e.message,
     });

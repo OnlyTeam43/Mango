@@ -2,9 +2,27 @@
 // deployment using the same write and read paths as the CRM.
 import { randomUUID } from "node:crypto";
 import { openVault, privateBucket } from "../vault.js";
+import { database } from "../relational.js";
+import { tables } from "../storage.js";
 import { env } from "../cloud.js";
 
-if (process.env.VERCEL_ENV === "production") {
+if (process.env.VERCEL_ENV === "production" && process.env.MANGO_DATABASE_URL) {
+  const pool = database();
+  try {
+    for (const name of [
+      ...tables,
+      "members",
+      "profiles",
+      "rate_limits",
+      "pushes",
+    ]) {
+      await pool.query("SELECT 1 FROM mango." + name + " LIMIT 0");
+    }
+    console.log("Relational CRM schema available.");
+  } finally {
+    await pool.end();
+  }
+} else if (process.env.VERCEL_ENV === "production") {
   const config = env();
   const response = await fetch(
     config.url + "/rest/v1/mango_crm_platform_state?select=owner_id&limit=0",

@@ -1,3 +1,6 @@
+import { database, importAccount, relationalContext } from "./relational.js";
+import { allowEnquiry, rateKey } from "./limits.js";
+import { readToken } from "./device-auth.js";
 import express from "express";
 import { createServerClient } from "@supabase/ssr";
 import { createClient } from "@supabase/supabase-js";
@@ -150,7 +153,7 @@ export function cloudApp() {
       return res.json({
         provider: "supabase",
         google,
-        storage: backend,
+        storage: database() ? "postgres" : backend,
         error: !auth.ok
           ? "Check the Supabase URL and public key."
           : !google
@@ -201,13 +204,17 @@ export function cloudApp() {
     next();
   });
   app.get("/api/google", async (req, res) => {
+    const domain =
+      process.env.VERCEL_ENV === "production"
+        ? process.env.VERCEL_PROJECT_PRODUCTION_URL || process.env.VERCEL_URL
+        : process.env.VERCEL_URL;
     const origin =
       process.env.MANGO_SITE_URL ||
-      (process.env.VERCEL_ENV === "production"
-        ? "https://mangoleads.vercel.app"
-        : process.env.VERCEL_URL
-          ? "https://" + process.env.VERCEL_URL
-          : "http://localhost:" + (process.env.PORT || 3000));
+      (domain
+        ? "https://" + domain
+        : "http://localhost:" + (process.env.PORT || 3000));
+    if (process.env.VERCEL && !origin.startsWith("https://"))
+      throw fail(503, "Set MANGO_SITE_URL to the public HTTPS origin.");
     const { data, error } = await req.supabase.auth.signInWithOAuth({
       provider: "google",
       options: {
@@ -234,20 +241,43 @@ export function cloudApp() {
   });
   app.use(async (req, res, next) => {
     if (!req.path.startsWith("/api/")) return next();
+    const pool = database();
     let client = req.supabase,
-      user;
-    if (
+      user,
+      selected;
+    const isDevice = req.path === "/api/calls/sync" && req.method === "POST";
+    if (isDevice) {
+      const config = env();
+      const claims = readToken(
+        (req.get("authorization") || "").replace(/^Bearer /, ""),
+        process.env.MANGO_ENCRYPTION_KEY || config.admin,
+      );
+      if (!claims) throw fail(401, "Reconnect this device.");
+      user = { id: claims.owner };
+      selected = claims.workspace;
+      if (!pool) {
+        if (!config.admin)
+          throw fail(503, "Set up server credentials for phone sync.");
+        client = createClient(config.url, config.admin, {
+          auth: { persistSession: false, autoRefreshToken: false },
+        });
+      }
+    } else if (
       req.method === "POST" &&
       /^\/api\/enquiry\/[a-f0-9-]{36}$/.test(req.path)
     ) {
       const { url, admin } = env();
-      if (!admin)
-        throw fail(503, "Public enquiries require SUPABASE_SERVICE_ROLE_KEY.");
-      client = createClient(url, admin, {
-        auth: { persistSession: false, autoRefreshToken: false },
-      });
+      if (!admin && !pool)
+        throw fail(503, "Public enquiries need a database connection.");
+      if (admin)
+        client = createClient(url, admin, {
+          auth: { persistSession: false, autoRefreshToken: false },
+        });
       const wid = req.path.split("/").pop();
-      if (req.query.ref) {
+      selected = wid;
+      if (pool && !(await allowEnquiry(pool, rateKey(req, wid))))
+        throw fail(429, "Please retry in a minute.");
+      if (req.query.ref && admin) {
         const [owner, signature] = String(req.query.ref).split(".");
         if (
           !/^[a-f0-9-]{36}$/.test(owner) ||
@@ -258,6 +288,13 @@ export function cloudApp() {
         )
           throw fail(404, "Enquiry form unavailable.");
         user = { id: owner };
+      } else if (pool) {
+        const result = await pool.query(
+          "select owner from mango.workspaces where id=$1",
+          [wid],
+        );
+        if (!result.rowCount) throw fail(404, "Enquiry form unavailable.");
+        user = { id: result.rows[0].owner };
       } else {
         const result = await client
           .from(table)
@@ -275,8 +312,36 @@ export function cloudApp() {
           ? res.json(null)
           : res.status(401).json({ error: "Sign in with Google to continue." });
     }
-    const context = await loadWorkspace(client, user);
-    createCRM(context)(req, res, next);
+    let context;
+    if (pool) {
+      if (!selected) {
+        const found = await pool.query(
+          "select email from mango.profiles where account=$1",
+          [user.id],
+        );
+        if (!found.rowCount) {
+          await importAccount(pool, user, async () => {
+            const legacy = await loadWorkspace(client, user);
+            const app = await createCRM(legacy);
+            return app.locals.exportSnapshot();
+          });
+        } else if (user.email && found.rows[0].email !== user.email) {
+          await pool.query(
+            "update mango.profiles set email=$1 where account=$2",
+            [user.email, user.id],
+          );
+        }
+      }
+      context = await relationalContext(
+        pool,
+        user,
+        selected,
+        process.env.MANGO_ENCRYPTION_KEY || env().admin,
+      );
+    } else context = await loadWorkspace(client, user);
+    context.deviceKey = process.env.MANGO_ENCRYPTION_KEY || env().admin;
+    context.deviceEnabled = !!context.deviceKey && (!!pool || !!env().admin);
+    (await createCRM(context))(req, res, next);
   });
   app.use((err, req, res, next) =>
     res.status(err.status || 503).json({

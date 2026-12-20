@@ -17,16 +17,17 @@
     "@supabase/supabase-js": "^2.120.1",
     "cookie": "^1.1.1",
     "express": "^5.3.0",
+    "katex": "0.19.1",
     "libphonenumber-js": "^1.13.19",
     "lucide-react": "^1.94.0",
+    "marked": "15.0.12",
     "papaparse": "^5.7.2",
+    "pg": "8.23.1",
     "qrcode": "^1.5.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "read-excel-file": "^9.3.29",
-    "web-push": "^4.0.0",
-    "marked": "15.0.12",
-    "katex": "0.16.47"
+    "web-push": "^4.0.0"
   },
   "devDependencies": {
     "playwright-core": "^1.66.1",

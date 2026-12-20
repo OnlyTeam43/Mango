@@ -1,9 +1,11 @@
+import {serverReady} from "./server-ready.mjs";
 import { chromium } from "playwright-core";
 import { spawn } from "node:child_process";
 const child = spawn(process.execPath, ["server.js"], {
   env: { ...process.env, PORT: "3288", DB_PATH: ":memory:" },
 });
 process.on("exit", () => child.kill());
+await serverReady(child,3288);
 const b = await chromium.launch({
   executablePath: process.env.CHROMIUM_PATH || "/usr/bin/chromium",
   args: ["--no-sandbox"],

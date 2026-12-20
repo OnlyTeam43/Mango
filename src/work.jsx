@@ -890,7 +890,7 @@ export function NoteEditor({ ui, item, selected }) {
         ui={ui}
         value={cid}
         set={pick}
-        empty="Personal note · no lead"
+        empty={ui.db.role==="caller"?"Choose a lead":"Personal note · no lead"}
       />
       <NoteWriter body={body} write={write}/>
       {body !== (item?.body || "") && (
@@ -1366,7 +1366,7 @@ export function Monga({ ui, initial }) {
         [
           CalendarCheck,
           "Plan my day",
-          "What are my tasks today? Prioritise overdue follow-ups and suggest a plan.",
+          "Plan my day",
         ],
         [
           ChartColumn,

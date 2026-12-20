@@ -1,3 +1,5 @@
+import {Calls,Team} from "./Calls";
+import {PhoneCall} from "lucide-react";
 import { lines } from "../chat-stream.js";
 import React, { useEffect, useState, useRef } from "react";
 import { createRoot } from "react-dom/client";
@@ -73,6 +75,7 @@ const menus = [
   "WhatsApp",
   "Tools",
   "Settings",
+  "Calls",
 ];
 const icons = [
   LayoutDashboard,
@@ -84,6 +87,7 @@ const icons = [
   MessageCircle,
   Wrench,
   Settings,
+  PhoneCall,
 ];
 const palette = [
   "#fa862c",
@@ -835,6 +839,7 @@ function App() {
     }
     if (new URLSearchParams(location.search).get("settings") === "ai") view(8);
     if (location.search.includes("tasks=1")) view(4);
+    if (location.search.includes("calls=1")) view(9);
     boot.current = true;
     const code = new URLSearchParams(location.search).get("code");
     if (code) {
@@ -999,6 +1004,7 @@ function App() {
   }
   const ui = {
     db,
+    load,
     api,
     map,
     inspect,
@@ -1210,7 +1216,7 @@ function App() {
           <b>{w.name}</b>
           <ChevronsUpDown />
         </button>
-        {menus.map((s, i) => (
+        {[0,1,2,3,9,4,5,6,7,8].map((i) => {const s=menus[i];return (
           <React.Fragment key={s}>
             {(i === 0 || i === 4) && <h5>{i ? "WORKSPACE" : "SALES"}</h5>}
             <button
@@ -1224,12 +1230,12 @@ function App() {
               {i === 4 && !!due.length && <em>{due.length}</em>}
             </button>
           </React.Fragment>
-        ))}
+        )})}
         <button className="user" onClick={() => open("Account")}>
           <span className="avatar color0">{w.name[0]}</span>
           <div>
             <b>My account</b>
-            <small>Workspace owner</small>
+            <small>{db.role==="caller"?"Team caller":"Workspace owner"}</small>
           </div>
           <ChevronRight />
         </button>
@@ -1287,6 +1293,7 @@ function App() {
                     "Manage conversations, reusable pitches and group invitations.",
                     "A home for your future business utilities.",
                     "Manage your business and automation defaults.",
+                    "Review business calls and follow up with customers.",
                   ][page]
                 }
               </p>
@@ -1616,6 +1623,7 @@ function App() {
               )}
             </>
           )}
+          {page===9 && <Calls key={w.id} ui={ui}/>}
           {page === 7 && (
             <section className="pad">
               <Wrench />
@@ -1641,8 +1649,10 @@ function App() {
               </button>
             </section>
           )}
-          {page === 8 && (
+          {page===8 && db.role==="caller" && <section className="pad"><h2>Team caller</h2><p>Workspace settings and device keys are managed by the owner.</p><button onClick={()=>open("Businesses")}>Switch business</button></section>}
+          {page === 8 && db.role!=="caller" && (
             <div className="cards">
+              {db.relational && db.role==="owner"&&<Team key={"team"+w.id} ui={ui}/>}
               <ApiKeySettings key={"key" + w.id} ui={ui} />
               <Brain key={w.id} ui={ui} />
               <section className="pad">
