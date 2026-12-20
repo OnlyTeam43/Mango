@@ -23,7 +23,7 @@ jobs:
           bash android/build.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: Mango-Android
-          path: android/Mango.apk
+          name: Mango-Calls
+          path: android/Mango-Calls.apk
           if-no-files-found: error
           retention-days: 30

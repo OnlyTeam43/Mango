@@ -1,7 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="app.mangoleads.crm" android:versionCode="1" android:versionName="1.0">
+    package="app.mangoleads.callbacks" android:versionCode="1" android:versionName="1.0">
     <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="35"/>
-    <application android:label="Mango" android:icon="@drawable/mango"
+    <uses-permission android:name="android.permission.READ_CALL_LOG"/>
+    <application android:label="Mango Calls" android:icon="@drawable/mango"
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:allowBackup="false" android:usesCleartextTraffic="false">
         <activity android:name=".MainActivity" android:exported="true">

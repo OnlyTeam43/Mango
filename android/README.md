@@ -1,5 +1,9 @@
-# Mango Android test build
+# Mango Calls for Android
 
-Install Mango.apk on Android 7 or later. It opens the live Mango CRM over HTTPS in a browser Custom Tab, with a regular browser as fallback. Sign in through the browser. Website updates apply immediately. The launcher does not bundle business data or support offline access.
+Install Mango-Calls.apk on the Android phone receiving standard cellular calls. This test app is separate from Mango CRM and requires Android 7+. Tap Allow call history, review the disclosure, and accept the system permission if available. Android may restrict call history access depending on the installer or device policy. Use + Add to paste a number if unavailable.
 
-Run `bash android/build.sh` with JDK 17, Android SDK platform 35, build tools 35.0.0 and ANDROID_HOME set. The script checks the APK signature and launcher. Each build uses a temporary test key. Uninstall an older test build before installing a newer one signed with another key. For Play distribution configure a stable private release key first.
+The local queue reads up to 30 days of available call history when opened, resumed, refreshed or while visible. Hidden callers and rejected calls are skipped. Repeated missed calls group by number with Indian number normalization. A later incoming or outgoing call with positive duration moves the number to Done. Reopen if the call reached voicemail. Done and manual entries are kept in private preferences for up to 30 days, cleaned when refreshed. Uninstalling or clearing app data removes these entries.
+
+Call back opens the dialer. CRM opens Mango in the browser and passes only the chosen number in a URL fragment. Check the active business before saving a new Phone lead. The app does not sync a call log to a server or run a background service.
+
+Run bash android/build.sh with JDK 17 and Android SDK platform 35 and build tools 35.0.0. It runs queue tests, compiles the APK, signs with an ephemeral test key, and checks the signature and launcher. Later builds signed with different keys require uninstalling the old test APK first.
