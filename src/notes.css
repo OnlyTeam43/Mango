@@ -1,0 +1,31 @@
+.note-doc{font-size:15px;line-height:1.65;color:#363631;overflow-wrap:anywhere;min-width:0}
+.note-doc p{font:inherit;line-height:inherit;color:inherit;white-space:normal}
+.note-doc :is(h1,h2,h3,h4,h5,h6){font-weight:680;line-height:1.28;color:var(--ink);letter-spacing:-.025em;margin:1.15em 0 .45em;text-transform:none}
+.note-doc h1{font-size:1.6em}
+.note-doc h2{font-size:1.3em}
+.note-doc h3{font-size:1.12em}
+.note-doc :is(h4,h5,h6){font-size:1em}
+.note-doc > * {margin:0 0 .85em}
+.note-doc > :first-child{margin-top:0}
+.note-doc > :last-child{margin-bottom:0}
+.note-doc :is(ul,ol){padding-left:1.5em}
+.note-doc blockquote{border-left:3px solid #faa560;padding:6px 16px;background:#fff8ee}
+.note-doc a{color:#984405;text-decoration:underline}
+.note-doc pre,.note-doc .katex-display,.note-scroll{overflow:auto;max-width:100%}
+.note-doc .katex-display{padding:12px 0}
+.note-doc .katex{white-space:normal;overflow-wrap:normal}
+.note-doc .katex svg{width:100%;height:inherit;max-width:none}
+.note-doc pre{padding:14px;background:#f6f6f4;border-radius:9px}
+.note-scroll{border-radius:11px;border:1px solid #e6e4dc;max-height:60dvh}
+.note-doc table{font-size:13px;border-collapse:separate;border-spacing:0;color:#343432;font-variant-numeric:tabular-nums}
+.note-doc table :is(td,th){padding:12px 15px;text-align:left;border-top:none;line-height:1.5}
+.note-doc table th{background:#f6f4ef;font-size:13px;color:#49483f;font-weight:650;position:sticky;top:0;z-index:1}
+.note-doc table td{border-top:1px solid #eeede7}
+.note-doc tr:nth-child(even){background:#fbfbfa}
+.note-data .note-controls{margin-bottom:10px}
+.note-data figure{margin:0 0 14px;padding:16px;border-radius:12px;background:#faf9f6}
+.note-bar{display:grid;grid-template-columns:minmax(0,24%) 1fr minmax(0,23%);gap:12px;align-items:center;font-size:13px;font-variant-numeric:tabular-nums}
+.note-bar+.note-bar{margin-top:12px}
+.note-bar>div{position:relative;background:#efede6;height:12px;border-radius:4px}
+.note-bar i{position:absolute;top:0;bottom:0;background:#ed792d;border-radius:4px}
+.note-bar b{text-align:right;font-weight:600}

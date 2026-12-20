@@ -526,7 +526,7 @@ export function Personal({ ui, c, history }) {
                 <small>
                   {e.kind} · {local(e.at)}
                 </small>
-                <p>{e.body}</p>
+                {e.kind==="Note"?<FormattedNote text={e.body}/>:<p>{e.body}</p>}
                 <FileLink item={e} />
               </div>
             ))}
@@ -779,6 +779,48 @@ export function Tasks({ ui }) {
     </section>
   );
 }
+const NoteDocument = React.lazy(() => import("./NoteDocument"));
+function FormattedNote({text}){
+  return <React.Suspense fallback={<small>Formatting note…</small>}><NoteDocument text={text}/></React.Suspense>
+}
+const formats = {
+  Heading:["# ","Heading"],
+  Subheading:["## ","Subheading"],
+  Bold:["**","Text","**"],
+  Table:["","| Item | Value |\n| --- | ---: |\n| First | 10 |\n| Second | 20 |"],
+  Chart:["[chart]\n\n","| Month | Sales |\n| --- | ---: |\n| Jan | 120 |\n| Feb | 180 |\n| Mar | 150 |"],
+  LaTeX:["$$\n","\\frac{a}{b} = c","\n$$"]
+};
+function NoteWriter({body,write}){
+  const [preview,setPreview]=useState(false);
+  const editor=useRef(null);
+  function insert(name){
+    const field=editor.current;
+    const start=field.selectionStart,end=field.selectionEnd;
+    const [open,sample,close=""]=formats[name];
+    const inline=name==="Bold";
+    const prefix=body.slice(0,start), suffix=body.slice(end);
+    const before=prefix+(!inline && prefix && !prefix.endsWith("\n")?"\n\n":"")+open;
+    const content=body.slice(start,end)||sample;
+    write(before+content+close+(!inline?"\n\n":"")+suffix);
+    requestAnimationFrame(()=>{
+      field.focus();
+      field.setSelectionRange(before.length,before.length+content.length);
+    });
+  }
+  return <div className="note-writer">
+    <div className="between"><strong>Note</strong><div className="note-controls">
+      {["Write","Preview"].map((name,i)=><button type="button" key={name} aria-pressed={preview===!!i} onClick={()=>setPreview(!!i)}>{name}</button>)}
+    </div></div>
+    {preview?<div className="note-preview">{body?<FormattedNote text={body}/>:<small>Write a note to preview it here.</small>}</div>:<>
+      <div className="note-controls">{Object.keys(formats).map(name=><button type="button" key={name} onClick={()=>insert(name)}>{name}</button>)}</div>
+      <textarea ref={editor} aria-label="Note" value={body} onChange={e=>write(e.target.value)} placeholder="Write, paste or record a note…"/>
+      <small>Use $…$ for inline math. Select a table and tap Chart to plot it.</small>
+    </>}
+    {body.length>20000 && <small role="alert">Shorten your note to 20,000 characters before saving.</small>}
+  </div>
+}
+
 export function NoteEditor({ ui, item, selected }) {
   const key = [
     "note",
@@ -817,6 +859,7 @@ export function NoteEditor({ ui, item, selected }) {
     <form
       onSubmit={(e) => {
         e.preventDefault();
+        if(body.length>20000)return;
         const p = fields(e),
           analyse = e.nativeEvent.submitter.value === "analyse";
         ui.act(
@@ -849,16 +892,7 @@ export function NoteEditor({ ui, item, selected }) {
         set={pick}
         empty="Personal note · no lead"
       />
-      <label>
-        Note
-        <textarea
-          className="long"
-          value={body}
-          maxLength={4000}
-          onChange={(e) => write(e.target.value)}
-          placeholder="Write, paste or record a note…"
-        />
-      </label>
+      <NoteWriter body={body} write={write}/>
       {body !== (item?.body || "") && (
         <small>Text draft saved in this tab</small>
       )}
@@ -921,7 +955,7 @@ function NoteList({ ui, notes }) {
   const [size, more] = useState(30);
   return (
     <>
-      <div className="cards">
+      <div className="cards note-list">
         {notes.slice(0, size).map((e) => (
           <section key={e.id} className="note-card">
             <div className="between">
@@ -942,7 +976,7 @@ function NoteList({ ui, notes }) {
                 <Pencil />
               </button>
             </div>
-            <p onClick={() => ui.editNote(e)}>{e.body}</p>
+            <FormattedNote text={e.body}/>
             <FileLink item={e} />
             <small>
               {[e.folder, e.tags, local(e.at)].filter(Boolean).join(" · ")}

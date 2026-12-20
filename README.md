@@ -1,5 +1,7 @@
 # Mango business workspace
 
+Mango is a CRM for businesses across industries. Track enquiries from referrals, phone calls, websites, social channels, trade shows and walk-ins. Use contact types for customers, clients, vendors, suppliers, distributors and partners. Instagram is optional.
+
 A tablet-first pilot for one owner managing multiple businesses. City is free text, with Indian rupees, IST scheduling and Indian local phone numbers as defaults. Include the international calling code with a leading + for other countries.
 
 ## Run

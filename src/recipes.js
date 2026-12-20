@@ -46,6 +46,12 @@ export function draftFor(c, w) {
       ". What time would work better for you?"
     );
   if (c.stage === "Meeting booked") return personalize(defaults[2].body, c, w);
+  if (["Vendor", "Supplier", "Distributor"].includes(c.audience) && c.stage === "New" && !c.lastStatus)
+    return personalize(
+      "Hello {{Name}}, I’m reaching out from {{Business}}. Could you share your current pricing and availability" +
+        (c.requirement ? " for {{Requirement}}" : "") + "?",
+      c, w,
+    );
   if (c.requirement)
     return (
       "Hi " +

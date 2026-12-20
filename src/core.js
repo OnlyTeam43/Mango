@@ -8,6 +8,10 @@ export const stages = [
   "Won",
   "Lost",
 ];
+export const contactTypes = [
+  "Customer", "Client", "Vendor", "Supplier", "Distributor",
+  "Owner", "Partner", "Business", "Other",
+];
 export const sources = [
   "WhatsApp",
   "Instagram",
@@ -15,6 +19,11 @@ export const sources = [
   "Referral",
   "Phone",
   "Import",
+  "Email",
+  "Walk-in",
+  "Trade show",
+  "Marketplace",
+  "Other",
 ];
 export const day = 86400000;
 export const closed = (s) => s === "Won" || s === "Lost";

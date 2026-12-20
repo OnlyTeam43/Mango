@@ -62,7 +62,7 @@ import {
   Monga,
   Hub,
 } from "./work";
-import { stages, sources, closed, batch, matches, today, vcards } from "./core";
+import { contactTypes, stages, sources, closed, batch, matches, today, vcards } from "./core";
 const menus = [
   "Overview",
   "Leads",
@@ -92,6 +92,7 @@ const palette = [
   "#e5b143",
   "#5996df",
   "#919197",
+  "#186c89", "#b04f64", "#8b662d", "#654c91", "#465665",
 ];
 const fmt = (n) => n.toLocaleString("en-IN"),
   cash = (n) => "₹" + fmt(n);
@@ -254,8 +255,7 @@ function Access({ reload, enquiry, problem }) {
         <Logo />
         <h1>Sign in to Mango</h1>
         <p>
-          Use the Google account linked to your business to open your leads,
-          tasks and notes.
+          Manage enquiries, customers, vendors and follow-ups in one workspace. Sign in with your business Google account.
         </p>
         {!config ? (
           <p>Checking sign-in…</p>
@@ -696,7 +696,7 @@ function Importer({ contacts, act }) {
       </a>
       <Field label="Contact type">
         <Select
-          values={["Customer", "Owner", "Partner", "Business", "Other"]}
+          values={contactTypes}
           value={audience}
           set={role}
         />
@@ -1760,11 +1760,7 @@ function App() {
                     defaultValue={modal === "Edit group" ? g.audience : ""}
                   >
                     <option value="">All types</option>
-                    <option>Customer</option>
-                    <option>Owner</option>
-                    <option>Partner</option>
-                    <option>Business</option>
-                    <option>Other</option>
+                    {contactTypes.map(type => <option key={type}>{type}</option>)}
                   </select>
                 </Field>
               </div>
@@ -1827,11 +1823,7 @@ function App() {
                 <div className="pair">
                   <Field label="Contact type">
                     <select name="audience" defaultValue={c?.audience}>
-                      <option>Customer</option>
-                      <option>Owner</option>
-                      <option>Partner</option>
-                      <option>Business</option>
-                      <option>Other</option>
+                      {contactTypes.map(type => <option key={type}>{type}</option>)}
                     </select>
                   </Field>
                   <Field

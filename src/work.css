@@ -233,11 +233,7 @@ audio {
 .workrow a {
   font-size: 12px;
 }
-.note-card p {
-  cursor: pointer;
-  max-height: 190px;
-  overflow: auto;
-}
+
 .note-card a,
 .event a {
   overflow-wrap: anywhere;
@@ -584,3 +580,18 @@ audio {
     padding: 0 4px;
   }
 }
+
+.dialog:has(.note-writer){width:min(830px,calc(100vw - 26px))}
+.note-writer {display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+.note-writer textarea,.note-preview {min-height:clamp(210px,32dvh,420px);width:100%;padding:16px;line-height:1.65}
+.note-preview{border:1px solid var(--line);border-radius:12px}
+.note-controls {display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.note-controls button,.note-controls select {font-size:12px;height:35px;padding:0 11px;width:auto;max-width:100%}
+.note-controls button[aria-pressed=true]{color:#90410e;background:#fff1df;border-color:#f4d5af}
+.cards.note-list{grid-template-columns:repeat(auto-fit,minmax(min(100%,470px),1fr))}
+.note-card,.note-list,.event{min-width:0}
+.note-card:has(.note-data,.katex-display){grid-column:1/-1}
+.note-doc strong,.note-writer strong,.note-doc em {display:inline;margin:0;font:inherit;letter-spacing:inherit}
+.note-doc strong,.note-writer strong {font-weight:670}
+.note-doc em {font-style:italic}
+.note-doc .katex .text{color:inherit;font-size:inherit}

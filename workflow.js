@@ -342,7 +342,10 @@ export function setup({
   }
   function action(w, p, contact) {
     const a = p.action,
-      b = clean(p.body, 4000);
+      isNote = a === "note" || a === "revise",
+      b = clean(p.body, isNote ? 20000 : 4000);
+    if (isNote)
+      check(String(p.body ?? "").length <= 20000, "Notes can contain up to 20,000 characters.");
     switch (a) {
       case "brain": {
         const prev = brain(w.id),

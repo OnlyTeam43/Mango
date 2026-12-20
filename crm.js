@@ -9,7 +9,7 @@ import {
   createHash,
 } from "node:crypto";
 import { mkdirSync } from "node:fs";
-import { stages, sources, closed, phone, batch, matches } from "./src/core.js";
+import { contactTypes, stages, sources, closed, phone, batch, matches } from "./src/core.js";
 import { migrateLegacy, restore, snapshot } from "./storage.js";
 export function createCRM(cloud = null) {
   if (!cloud && process.env.DB_PATH !== ":memory:")
@@ -136,7 +136,7 @@ CREATE INDEX IF NOT EXISTS task_contact ON tasks(w,c);
       name,
       mobile || null,
       clean(p.city),
-      ["Owner", "Partner", "Business", "Other"].includes(p.audience)
+      contactTypes.includes(p.audience)
         ? p.audience
         : "Customer",
       p.consent === true || p.consent === 1 ? 1 : 0,

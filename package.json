@@ -8,7 +8,7 @@
   },
   "scripts": {
     "start": "node server.js",
-    "build": "vite build",
+    "build": "vite build && node --test tests/format.test.js",
     "test": "node --test tests/*.test.js"
   },
   "dependencies": {
@@ -24,7 +24,9 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "read-excel-file": "^9.3.29",
-    "web-push": "^4.0.0"
+    "web-push": "^4.0.0",
+    "marked": "15.0.12",
+    "katex": "0.16.47"
   },
   "devDependencies": {
     "playwright-core": "^1.66.1",
