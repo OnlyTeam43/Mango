@@ -211,3 +211,26 @@ test("Private Supabase Storage survives reload and rejects stale and cross-owner
   assert.deepEqual((await openVault(store, "b")).state, {});
   await assert.rejects(() => a.save({ version: 1 }), { status: 409 });
 });
+
+test("Google sign-in stays on a configured production alias and never trusts arbitrary hosts", async () => {
+  const { loginOrigin } = await import("../cloud.js");
+  const env = {
+    VERCEL_ENV: "production",
+    VERCEL: "1",
+    VERCEL_PROJECT_PRODUCTION_URL: "primary.example.com",
+    MANGO_PUBLIC_HOSTS: "crm.example.org, crm.example.net",
+  };
+  assert.equal(loginOrigin("crm.example.org", env), "https://crm.example.org");
+  assert.equal(
+    loginOrigin("crm.example.org.other.test", env),
+    "https://primary.example.com",
+  );
+  assert.equal(
+    loginOrigin("crm.example.net", {
+      ...env,
+      VERCEL_ENV: "preview",
+      VERCEL_URL: "preview.example.com",
+    }),
+    "https://preview.example.com",
+  );
+});

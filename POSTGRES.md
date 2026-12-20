@@ -19,3 +19,5 @@ Postgres serializes mutations inside each workspace. Version checks protect agai
 ## Verification
 
 Use an isolated test database with no customer records. Set MANGO_TEST_DATABASE_URL to its connection URI and run npm test. The integration test applies 0008, imports synthetic snapshots, tests concurrent writes, cross-workspace access, membership removal, duplicate calls, device tokens, attachments, batch operations and public limits. CI provisions a disposable PostgreSQL service. Run npm run build before node tests/calls.mjs for the phone and tablet browser flow.
+
+For multiple production names, configure MANGO_PUBLIC_HOSTS as a comma-separated list of verified hostnames, without schemes. Otherwise the deployment uses site.json. Register each HTTPS /auth/callback URL in Supabase. Login on a known alias returns to the same host to preserve the PKCE cookie.

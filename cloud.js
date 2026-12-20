@@ -1,3 +1,4 @@
+import site from "./site.json" with { type: "json" };
 import { database, importAccount, relationalContext } from "./relational.js";
 import { allowEnquiry, rateKey } from "./limits.js";
 import { readToken } from "./device-auth.js";
@@ -108,6 +109,27 @@ export async function loadWorkspace(client, user) {
     },
   };
 }
+// Keep the PKCE cookie on the originating domain. Only use the incoming
+// Host when it exactly matches a configured production alias.
+export function loginOrigin(host, config = process.env) {
+  const production = config.VERCEL_ENV === "production";
+  const domain = production
+    ? config.VERCEL_PROJECT_PRODUCTION_URL || config.VERCEL_URL
+    : config.VERCEL_URL;
+  const aliases =
+    config.MANGO_PUBLIC_HOSTS?.split(",").map((h) => h.trim().toLowerCase()) ??
+    site.productionHosts;
+  const known = production && !!host && aliases.includes(host.toLowerCase());
+  const origin = known
+    ? "https://" + host.toLowerCase()
+    : config.MANGO_SITE_URL ||
+      (domain
+        ? "https://" + domain
+        : "http://localhost:" + (config.PORT || 3000));
+  if (config.VERCEL && !origin.startsWith("https://"))
+    throw fail(503, "Set MANGO_SITE_URL to the public HTTPS origin.");
+  return origin;
+}
 export function cloudApp() {
   const app = express();
   app.disable("x-powered-by");
@@ -204,17 +226,7 @@ export function cloudApp() {
     next();
   });
   app.get("/api/google", async (req, res) => {
-    const domain =
-      process.env.VERCEL_ENV === "production"
-        ? process.env.VERCEL_PROJECT_PRODUCTION_URL || process.env.VERCEL_URL
-        : process.env.VERCEL_URL;
-    const origin =
-      process.env.MANGO_SITE_URL ||
-      (domain
-        ? "https://" + domain
-        : "http://localhost:" + (process.env.PORT || 3000));
-    if (process.env.VERCEL && !origin.startsWith("https://"))
-      throw fail(503, "Set MANGO_SITE_URL to the public HTTPS origin.");
+    const origin = loginOrigin(req.get("host"));
     const { data, error } = await req.supabase.auth.signInWithOAuth({
       provider: "google",
       options: {
