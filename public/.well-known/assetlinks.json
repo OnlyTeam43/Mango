@@ -1,0 +1,12 @@
+﻿[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "app.mangoleads.bot",
+      "sha256_cert_fingerprints": [
+        "2F:05:87:81:D2:36:9E:CD:D3:40:92:BB:94:FB:6F:7E:E9:FB:7A:03:21:8C:AC:04:6F:77:35:6F:61:EF:62:B4"
+      ]
+    }
+  }
+]
