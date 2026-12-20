@@ -62,7 +62,7 @@ import {
   Monga,
   Hub,
 } from "./work";
-import { contactTypes, stages, sources, closed, batch, matches, today, vcards } from "./core";
+import { phone as normalizePhone, contactTypes, stages, sources, closed, batch, matches, today, vcards } from "./core";
 const menus = [
   "Overview",
   "Leads",
@@ -867,6 +867,45 @@ function App() {
       window.removeEventListener("focus", tick);
     };
   }, [!!db, modal]);
+  // Mango Calls hands off only the caller chosen by the phone owner.
+  // Use the URL fragment so the number stays out of server request logs.
+  useEffect(() => {
+    if (enquiry) return;
+    function openCallback() {
+      const key = "mango.pendingCallback";
+      let number = "";
+      if (location.hash.startsWith("#callback=")) {
+        number = new URLSearchParams(location.hash.slice(1)).get("callback")?.trim() || "";
+        window.history.replaceState(null, "", location.pathname + location.search);
+        if (!/^[+]?\d{6,15}$/.test(number)) return;
+        if (!db) {
+          try {
+            sessionStorage.setItem(key, JSON.stringify({number, at: Date.now()}));
+          } catch {}
+          return;
+        }
+      }
+      if (!db) return;
+      try {
+        const saved = JSON.parse(sessionStorage.getItem(key) || "null");
+        sessionStorage.removeItem(key);
+        if (!number && saved && Date.now() - saved.at < 600000) number = saved.number;
+      } catch {}
+      if (!number || !/^[+]?\d{6,15}$/.test(number)) return;
+      const normalized = normalizePhone(number);
+      const existing = normalized && db.contacts.find(person => person.phone === normalized);
+      go(1);
+      if (existing) {
+        inspect(existing);
+      } else {
+        add();
+        prepare({lead: {phone: number, source: "Phone", note: "Missed call · Call back"}});
+      }
+    }
+    openCallback();
+    window.addEventListener("hashchange", openCallback);
+    return () => window.removeEventListener("hashchange", openCallback);
+  }, [db, enquiry]);
   if (enquiry) return <Access enquiry={enquiry} />;
   if (db === undefined)
     return (
