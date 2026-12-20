@@ -50,9 +50,14 @@ test(
       connectionString: process.env.MANGO_TEST_DATABASE_URL,
     });
 
-    await pool.query(
-      readFileSync("supabase/migrations/0008_relational_crm.sql", "utf8"),
+    const migration = readFileSync("supabase/migrations/0008_relational_crm.sql", "utf8");
+    // Re-running from a fresh SQL editor session must not depend on search_path.
+    await pool.query(migration);
+    await pool.query(migration);
+    const check = await pool.query(
+      "SELECT to_regclass('mango.members') IS NOT NULL AS members, to_regclass('mango.by_account') IS NOT NULL AS indexed",
     );
+    assert.deepEqual(check.rows[0], { members: true, indexed: true });
     const users = ["owner", "caller", "other"].map((name) => ({
       id: randomUUID(),
       email: randomUUID() + "@example.org",
