@@ -11,7 +11,7 @@ mkdir "$build/classes" "$build/dex"
 "$tools/aapt2" link -I "$platform" --manifest AndroidManifest.xml -o "$build/app.apk" "$build/res.zip"
 javac --release 8 -d "$build/tests" Calls.java CallsTest.java
 java -ea -cp "$build/tests" app.mangoleads.callbacks.CallsTest
-javac --release 8 -classpath "$platform" -d "$build/classes" Calls.java MainActivity.java
+javac --release 8 -classpath "$platform" -d "$build/classes" Calls.java MainActivity.java PhoneSync.java
 "$tools/d8" --min-api 24 --lib "$platform" --output "$build/dex" "$build/classes/app/mangoleads/callbacks/"*.class
 zip -jq "$build/app.apk" "$build/dex/classes.dex"
 "$tools/zipalign" -f 4 "$build/app.apk" "$build/aligned.apk"

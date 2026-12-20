@@ -76,7 +76,8 @@ public final class MainActivity extends Activity {
         root.addView(body,new LinearLayout.LayoutParams(-1,-1));
         LinearLayout top=layout(true);
         stretch(top,label("Mango Calls",23,INK,true));
-        top.addView(button("Open CRM",()->crm(null)));
+        top.addView(button("Sync",this::sync));
+        top.addView(button("CRM",()->crm(null)));
         body.addView(top);
         title=label("Missed calls",19,INK,true);
         title.setPadding(0,dp(14),0,dp(4)); body.addView(title);
@@ -116,9 +117,43 @@ public final class MainActivity extends Activity {
         setContentView(root);
     }
     boolean granted(){return checkSelfPermission(Manifest.permission.READ_CALL_LOG)==PackageManager.PERMISSION_GRANTED;}
+    void sync(){
+        if(!granted()){permission();return;}
+        SharedPreferences link=PhoneSync.prefs(this);
+        if(link.contains("token")){
+            new AlertDialog.Builder(this).setTitle("Business phone sync")
+              .setMessage(link.getString("message","Pairing…")+"\n"+link.getString("label","")+"\nDisconnect here and revoke the device in Mango to stop access.")
+              .setNeutralButton("Disconnect",(d,w)->PhoneSync.unlink(this))
+              .setPositiveButton("Sync now",(d,w)->PhoneSync.schedule(this))
+              .setNegativeButton("Close",null).show();
+            return;
+        }
+        Map<String,String> lines;
+        try{lines=PhoneSync.lines(this);}catch(RuntimeException e){toast("Cannot read SIM details.");return;}
+        lines.put("","All lines · business-only phone");
+        final List<String> ids=new ArrayList<>(lines.keySet());
+        Spinner picker=new Spinner(this);
+        picker.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,new ArrayList<>(lines.values())));
+        EditText input=new EditText(this);
+        input.setHint("Paste device key from CRM → Calls");
+        input.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        LinearLayout form=layout(false);form.setPadding(dp(18),0,dp(18),0);
+        form.addView(picker);form.addView(input);
+        new AlertDialog.Builder(this).setTitle("Link business line")
+            .setMessage("Choose a business line you recognise. New SIM call numbers, directions, times and durations will sync in the background to the linked Mango workspace and its team. No recordings. Only use All lines on a business-only phone.")
+            .setView(form).setNegativeButton("Cancel",null)
+            .setPositiveButton("Enable sync",(d,w)->{
+                String token=input.getText().toString().trim();
+                if(!token.matches("[-a-f0-9]{36}[.][-a-f0-9]{36}[.][a-f0-9]{48}[.][a-f0-9]{64}")){toast("Check the device key.");return;}
+                String id=ids.get(picker.getSelectedItemPosition());
+                link.edit().clear().putString("token",token).putLong("from",System.currentTimeMillis()).putString("line",id).putString("label",lines.get(id)).apply();
+                PhoneSync.schedule(this);
+                toast("Pairing started. Tap Sync to check status.");
+            }).show();
+    }
     void permission(){
         new AlertDialog.Builder(this).setTitle("Use this phone’s call history?")
-          .setMessage("Mango Calls reads the last 30 days of SIM calls to find missed calls and later connections. History stays on this device. Only a number you choose can go to Mango CRM. You can also add numbers manually.")
+          .setMessage("Mango Calls reads the last 30 days of SIM calls to find missed calls and later connections. History stays on this device unless you enable business sync or share a number using CRM. You can also add numbers manually.")
           .setNegativeButton("Cancel",null).setNeutralButton("App settings",(d,w)->startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName()))))
           .setPositiveButton("Continue",(d,w)->requestPermissions(new String[]{Manifest.permission.READ_CALL_LOG},1)).show();
     }
