@@ -1,3 +1,4 @@
+import { Tools } from "./Followups";
 import {Calls,Team} from "./Calls";
 import {PhoneCall} from "lucide-react";
 import { lines } from "../chat-stream.js";
@@ -840,6 +841,7 @@ function App() {
     if (new URLSearchParams(location.search).get("settings") === "ai") view(8);
     if (location.search.includes("tasks=1")) view(4);
     if (location.search.includes("calls=1")) view(9);
+    if (new URLSearchParams(location.search).get("followups") === "1") view(7);
     boot.current = true;
     const code = new URLSearchParams(location.search).get("code");
     if (code) {
@@ -1291,7 +1293,7 @@ function App() {
                     "Your upcoming work in India time.",
                     "Workspace notes and contact history.",
                     "Manage conversations, reusable pitches and group invitations.",
-                    "A home for your future business utilities.",
+                    "Connect WhatsApp and work with Monga on your screen.",
                     "Manage your business and automation defaults.",
                     "Review business calls and follow up with customers.",
                   ][page]
@@ -1629,29 +1631,9 @@ function App() {
           )}
           {page===9 && <Calls key={w.id} ui={ui}/>}
           {page === 7 && (
-            <section className="pad">
-              <Wrench />
-              <h2>Tools</h2>
-              <p>
-                Review a chat or profile with Monga. Save a note, prepare a new
-                lead or draft a reply.
-              </p>
-              <button
-                className="primary"
-                onClick={() => {
-                  prepare({ screen: true });
-                  open("Monga");
-                }}
-              >
-                Open screen assistant
-              </button>
-              <p>
-                Android bubble setup · Copy this address into the companion app.
-              </p>
-              <button onClick={() => copy(location.origin + "/?screen=1")}>
-                Copy Monga address
-              </button>
-            </section>
+            <Tools key={w.id} ui={ui}
+              screen={() => {prepare({screen:true});open("Monga");}}
+              copyAddress={() => copy(location.origin + "/?screen=1")} />
           )}
           {page===8 && db.role==="caller" && <section className="pad"><h2>Team caller</h2><p>Workspace settings and device keys are managed by the owner.</p><button onClick={()=>open("Businesses")}>Switch business</button></section>}
           {page === 8 && db.role!=="caller" && (

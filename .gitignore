@@ -3,3 +3,5 @@ dist
 data
 .env*
 *.sqlite*
+.wwebjs_auth/
+.wwebjs_cache/
