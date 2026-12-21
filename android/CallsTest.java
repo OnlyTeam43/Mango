@@ -2,6 +2,12 @@ package app.mangoleads.callbacks;
 import java.util.*;
 public final class CallsTest {
     public static void main(String[] args){
+        Calls.Entry missed=new Calls.Entry("9810000000","Meera","line1",3,30,10);
+        assert missed.category.equals("Missed") && missed.direction.equals("missed");
+        assert missed.matchesLine("line1") && !missed.matchesLine("line2");
+        assert missed.number.equals("+919810000000");
+        assert new Calls.Entry("9810000000",null,null,1,30,3).category.equals("Connected");
+        assert new Calls.Entry("9810000000",null,null,2,30,0).category.equals("Not connected");
         Calls c=new Calls();
         Map<String,Long> prefs=new HashMap<>();
         c.event("98100 00000",3,1,0);

@@ -6,6 +6,20 @@ import java.util.*;
 final class Calls {
     static final int IN=1, OUT=2, MISSED=3;
     static final long WINDOW=30L*24*60*60*1000;
+    static final class Entry {
+        final String number, name, line, category, direction;
+        final long at, seconds;
+        Entry(String number,String name,String line,int type,long at,long seconds){
+            this.number=key(number);
+            this.name=name==null?"":name;
+            this.line=line==null?"":line;
+            this.at=at;
+            this.seconds=seconds;
+            category=type==MISSED?"Missed":seconds>0?"Connected":"Not connected";
+            direction=type==MISSED?"missed":type==IN?"in":"out";
+        }
+        boolean matchesLine(String filter){return filter.isEmpty() || filter.equals(line);}
+    }
     static final class Row {
         String number;
         long missed, connected;
