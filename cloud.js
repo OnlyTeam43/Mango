@@ -234,15 +234,15 @@ export function cloudApp() {
         skipBrowserRedirect: true,
       },
     });
-    if (error || !data.url) return res.redirect("/?login=failed");
+    if (error || !data.url) return res.redirect("/workspace?login=failed");
     res.redirect(data.url);
   });
   app.get(["/auth/callback", "/api/callback"], async (req, res) => {
-    if (!req.query.code) return res.redirect("/?login=failed");
+    if (!req.query.code) return res.redirect("/workspace?login=failed");
     const { error } = await req.supabase.auth.exchangeCodeForSession(
       req.query.code,
     );
-    res.redirect(error ? "/?login=failed" : "/");
+    res.redirect(error ? "/workspace?login=failed" : "/workspace");
   });
   app.post("/api/access", express.json(), async (req, res) => {
     if (req.body.action !== "logout")

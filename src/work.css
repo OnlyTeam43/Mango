@@ -1,3 +1,4 @@
+.mango-workspace {
 h3 {
   font-size: 15px;
   letter-spacing: -0.35px;
@@ -595,3 +596,4 @@ audio {
 .note-doc strong,.note-writer strong {font-weight:670}
 .note-doc em {font-style:italic}
 .note-doc .katex .text{color:inherit;font-size:inherit}
+}

@@ -65,6 +65,9 @@ import {
   Monga,
   Hub,
 } from "./work";
+import { LandingPageClient } from "./landing/LandingPageClient";
+import { PolicyPage } from "./landing/PolicyPages";
+import { navigate, useRoute } from "./landing/RouterLink";
 import { phone as normalizePhone, contactTypes, stages, sources, closed, batch, matches, today, vcards } from "./core";
 const menus = [
   "Overview",
@@ -289,6 +292,13 @@ function Access({ reload, enquiry, problem }) {
             {(config.error || problem) && (
               <button onClick={() => location.reload()}>Try again</button>
             )}
+            <button
+              type="button"
+              style={{ width: "100%", marginTop: 10 }}
+              onClick={() => navigate("/")}
+            >
+              Back to Mango People
+            </button>
           </>
         )}
       </section>
@@ -842,6 +852,9 @@ function App() {
     if (location.search.includes("tasks=1")) view(4);
     if (location.search.includes("calls=1")) view(9);
     if (new URLSearchParams(location.search).get("followups") === "1") view(7);
+    const sec = new URLSearchParams(location.search).get("section");
+    if (sec === "notes") view(5);
+    if (sec === "directory" || sec === "leads") view(1);
     boot.current = true;
     const code = new URLSearchParams(location.search).get("code");
     if (code) {
@@ -1726,6 +1739,15 @@ function App() {
                 <LogOut />
                 Sign out
               </button>
+              <button
+                type="button"
+                onClick={() => {
+                  close();
+                  navigate("/");
+                }}
+              >
+                Back to landing page
+              </button>
             </div>
           )}
           {modal === "Businesses" && (
@@ -1932,4 +1954,61 @@ function App() {
     </div>
   );
 }
-createRoot(document.getElementById("root")).render(<App />);
+
+const POLICY_PATHS = new Set([
+  "/privacy",
+  "/terms",
+  "/refund",
+  "/shipping",
+  "/contact",
+]);
+
+function isWorkspaceRoute(pathname, search) {
+  if (pathname === "/workspace" || pathname.startsWith("/workspace/")) {
+    return true;
+  }
+  const params = new URLSearchParams(search);
+  return (
+    params.has("enquiry") ||
+    params.has("chat") ||
+    params.has("screen") ||
+    params.has("settings") ||
+    params.has("tasks") ||
+    params.has("calls") ||
+    params.has("followups") ||
+    params.has("code") ||
+    params.has("login")
+  );
+}
+
+function Root() {
+  const route = useRoute();
+  const [pathname, rawSearch = ""] = route.split("?");
+  const search = rawSearch ? `?${rawSearch}` : "";
+  const showPolicy = POLICY_PATHS.has(pathname);
+  const showWorkspace = !showPolicy && isWorkspaceRoute(pathname, search);
+
+  useEffect(() => {
+    if (showPolicy) {
+      document.title = "Policies · Mango People";
+    } else if (showWorkspace) {
+      document.title = "Mango · Business workspace";
+    } else {
+      document.title = "Mango People — Great ideas. Better together.";
+    }
+  }, [showPolicy, showWorkspace]);
+
+  if (showPolicy) {
+    return <PolicyPage pathname={pathname} />;
+  }
+  if (showWorkspace) {
+    return (
+      <div className="mango-workspace">
+        <App />
+      </div>
+    );
+  }
+  return <LandingPageClient />;
+}
+
+createRoot(document.getElementById("root")).render(<Root />);

@@ -1,6 +1,3 @@
-* {
-  box-sizing: border-box;
-}
 :root {
   --ink: #242421;
   --muted: #757676;
@@ -8,20 +5,30 @@
   --orange: #f77d25;
   --side: 226px;
 }
-body,
-button,
-input,
-textarea,
-select {
+body:has(.mango-workspace) {
+  background: #f8f8f6;
+}
+.mango-workspace {
+  min-height: 100vh;
+  background: #f8f8f6;
   font:
     14px "Inter Variable",
     sans-serif;
   letter-spacing: -0.2px;
   color: var(--ink);
-}
-body {
-  background: #f8f8f6;
-}
+  * {
+    box-sizing: border-box;
+  }
+  button,
+  input,
+  textarea,
+  select {
+    font:
+      14px "Inter Variable",
+      sans-serif;
+    letter-spacing: -0.2px;
+    color: var(--ink);
+  }
 h1,
 h2,
 p,
@@ -793,7 +800,7 @@ input[type="file"] {
   margin: 0;
 }
 @media (max-width: 1280px) {
-  :root {
+  & {
     --side: 201px;
   }
   article {
@@ -941,4 +948,5 @@ input[type="file"] {
   .search {
     max-width: 100%;
   }
+}
 }

@@ -97,7 +97,7 @@ test("Google PKCE, Supabase session and owner snapshot survive independent reque
   assert.match(auth.headers.get("location"), /code_challenge=/);
   assert.equal(
     (await request("/api?route=callback&code=test")).headers.get("location"),
-    "/",
+    "/workspace",
   );
   const state = await (await request("/api/state")).json();
   assert.equal(state.contacts?.length, 1, JSON.stringify(state.error));
