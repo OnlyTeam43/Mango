@@ -1,0 +1,19 @@
+{
+  "name": "mango-whatsapp-worker",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "24.x"
+  },
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "5.3.0",
+    "qrcode": "1.5.4",
+    "whatsapp-web.js": "1.34.8"
+  },
+  "overrides": {
+    "puppeteer": "26.3.0"
+  }
+}

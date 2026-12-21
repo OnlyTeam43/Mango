@@ -1,3 +1,4 @@
+import { installFollowups } from "./followups.js";
 import { installCalls } from "./calls.js";
 import { rateKey } from "./limits.js";
 import { setup } from "./workflow.js";
@@ -483,6 +484,7 @@ CREATE INDEX IF NOT EXISTS task_contact ON tasks(w,c);
     });
     app.get("/api/config", (req, res) => res.json({ provider: "local" }));
   }
+  installFollowups({app, cloud, requireUser, one, check, transaction, communication: flow.communication});
   installCalls({
     app,
     cloud,

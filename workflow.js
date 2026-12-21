@@ -312,7 +312,7 @@ export async function setup({
       title + " · " + localTime(due).replace("T", " ") + " IST",
     );
   }
-  async function communication(w, c, p) {
+  async function communication(w, c, p, eventId) {
     check(
       channels[p.channel]?.includes(p.status) ||
         (p.status === "Opened" && Object.hasOwn(channels, p.channel)),
@@ -324,6 +324,8 @@ export async function setup({
       c.id,
       p.channel,
       p.status + (body ? " · " + body : ""),
+      now(),
+      eventId,
     );
     await saveFile(w.id, e, p.file);
     if (p.status === "Opened") return;
@@ -800,5 +802,5 @@ export async function setup({
       () => notify().catch(() => console.warn("Reminder check failed")),
       30000,
     ).unref();
-  return { state, action };
+  return { state, action, communication };
 }
