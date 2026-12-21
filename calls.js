@@ -1,3 +1,4 @@
+import { saveCallNote } from "./inbox.js";
 import { randomUUID, randomBytes } from "node:crypto";
 import { phone } from "./src/core.js";
 import { issueToken, digest, readToken } from "./device-auth.js";
@@ -116,6 +117,10 @@ export function installCalls({
         now(),
       );
       check(w && device, "Pair this phone again.", 401);
+      if (req.body.inbox) {
+        check(!input.length, "Sync calls before saving a note.");
+        return saveCallNote({w, device, input:req.body.inbox, check, one, run, now, task, log});
+      }
       let added = 0,
         leads = 0;
       for (const e of sorted) {
@@ -179,7 +184,7 @@ export function installCalls({
         const rule = callRule(e.status, c.stage);
         if (rule) {
           await run(
-            "UPDATE tasks SET status='Cancelled' WHERE w=? AND c=? AND auto=1 AND status='Open' AND title IN ('Return missed call','Retry unanswered call','Record call outcome and next step','Make first contact')",
+            "UPDATE tasks SET status='Cancelled' WHERE w=? AND c=? AND auto=1 AND status='Open' AND title IN ('Return missed call','Retry unanswered call','Record call outcome and next step','Make first contact','Follow up on pricing','Confirm meeting or demo','Call customer back','Follow up on conversation')",
             w.id,
             c.id,
           );

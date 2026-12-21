@@ -92,7 +92,7 @@ function Pair({ ui, devices, refresh }) {
       <p>
         Install Mango Calls on the Android phone that receives enquiries. Allow
         call history, tap Sync and choose a business line. New call numbers,
-        times, directions and durations will be shared with this workspace.
+        times, directions and durations will be shared with this workspace. A linked phone can also send reviewed notes and follow-up choices for its own synced calls.
       </p>
       {token ? (
         <>
@@ -305,7 +305,7 @@ export function Calls({ ui }) {
                 disabled={!c}
                 onClick={() => ui.inspect(c)}
               >
-                {c?.name || "Refresh contacts"}
+                <span>{c?.name || "Refresh contacts"}{c?.phone && c.name!=="+"+c.phone && <small style={{display:"block"}}>+{c.phone}</small>}{c?.draft && <small style={{display:"block",color:"#177354"}}>Follow-up ready</small>}</span>
               </button>
               <span className="row">
                 <Icon />

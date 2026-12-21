@@ -1408,6 +1408,10 @@ function App() {
                         <section key={x.id}>
                           <button className="clear" onClick={() => inspect(x)}>
                             <Person c={x} />
+                            {x.draft && <p style={{color:"#177354",margin:"8px 0"}}>Follow-up ready · {x.draft.slice(0,90)}{x.draft.length>90?"…":""}</p>}
+                            {tasks.filter(t=>t.c===x.id).slice(0,1).map(t=>(
+                              <p key={t.id}><b>{t.title}</b><br/>{date(t.due)} · {time(t.due)}</p>
+                            ))}
                             <p>
                               {x.source} · {cash(x.amount)}
                             </p>

@@ -79,8 +79,7 @@ CREATE INDEX IF NOT EXISTS task_contact ON tasks(w,c);
       throw e;
     }
   }
-  async function log(w, c, kind, body, at = now()) {
-    const eid = id();
+  async function log(w, c, kind, body, at = now(), eid = id()) {
     await run(
       "INSERT INTO events(id,w,c,kind,body,at) VALUES(?,?,?,?,?,?)",
       eid,

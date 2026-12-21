@@ -139,6 +139,7 @@ test(
       403,
     );
     await api("action", { action: "brain" }, caller, 403);
+    await api("whatsapp", { action: "connect" }, caller, 403);
     await api("action", {
       action: "note",
       body: "Owner private",
@@ -214,6 +215,28 @@ test(
     const note = saved.events.find((e) => e.c === c.id);
     assert.equal(await api("file/" + note.id), "x");
     await api("file/" + note.id, null, other, 404);
+    const inbox = {...later, ref: randomUUID(), choice:"auto", body:"Please send a quotation", name:"Phone customer", due:Date.now()+86400000};
+    const pushNote = (token, input) => fetch(endpoint, {
+      method:"POST", headers: {authorization:"Bearer "+token,"Content-Type":"application/json"},
+      body: JSON.stringify({calls:[],inbox:input}),
+    });
+    const second = await api("devices",{action:"pair",name:"Second phone"});
+    assert.equal((await pushNote(second.token,inbox)).status,409);
+    assert.equal((await pushNote(device.token,{...inbox,phone:"9800000000"})).status,409);
+    const result = await pushNote(device.token,inbox);
+    assert.equal(result.status,200);
+    assert.equal((await result.json()).followup,"Follow up on pricing");
+    assert.equal((await (await pushNote(device.token,inbox)).json()).repeated,true);
+    const annotated = await api("state");
+    const person = annotated.contacts.find(x=>x.id===c.id);
+    assert.equal(person.name,inbox.name);
+    assert.match(person.memory,/quotation/);
+    assert.match(person.draft,/quotation/);
+    assert.equal(annotated.events.filter(e=>e.c===c.id && e.folder==="Call inbox").length,1);
+    const next=annotated.tasks.filter(t=>t.c===c.id);
+    assert.equal(next.length,1);
+    assert.equal(Date.parse(next[0].due),inbox.due);
+    await api("devices",{action:"revoke",id:(await api("calls")).devices.find(d=>d.name==="Second phone").id});
     await api("action", { action: "brain", rules: "Test" });
     await api("action", { action: "template", name: "Test", body: "Hi" });
     await api("action", {

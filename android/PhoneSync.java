@@ -82,6 +82,7 @@ public final class PhoneSync extends JobService {
                 }
             }
             if(batch.length()>0||!verified)send(c,token,batch,cursor);
+            flushNotes(c,token);
             if(token.equals(p.getString("token","")))p.edit().putString("message","Last check · "+java.text.DateFormat.getTimeInstance().format(new Date())).apply();
             return true;
         }catch(Exception e){
@@ -89,7 +90,29 @@ public final class PhoneSync extends JobService {
             return false;
         }
     }
+    static void flushNotes(Context c,String token)throws Exception{
+        SharedPreferences p=prefs(c);
+        List<JSONObject> notes=new ArrayList<>();
+        for(Map.Entry<String,?> item:p.getAll().entrySet()){
+            if(item.getKey().startsWith("out:"))notes.add(new JSONObject((String)item.getValue()));
+        }
+        Collections.sort(notes,(a,b)->Long.compare(a.optLong("saved"),b.optLong("saved")));
+        for(JSONObject note:notes){
+            String ref=note.getString("ref");
+            JSONObject result=post(c,token,new JSONObject().put("calls",new JSONArray()).put("inbox",note));
+            if(!token.equals(p.getString("token","")))return;
+            if(!result.optBoolean("saved")&&!result.has("problem"))throw new IOException();
+            String label=result.optString("problem",result.optString("followup","Synced"));
+            p.edit().remove("out:"+ref).putString("result:"+ref,label).apply();
+        }
+    }
     static void send(Context c,String token,JSONArray calls,long cursor)throws Exception{
+        JSONObject response=post(c,token,new JSONObject().put("calls",calls));
+        if(!response.has("added"))throw new IOException();
+        SharedPreferences p=prefs(c);
+        if(token.equals(p.getString("token","")))p.edit().putLong("cursor",cursor).putBoolean("verified",true).apply();
+    }
+    static JSONObject post(Context c,String token,JSONObject payload)throws Exception{
         SharedPreferences p=prefs(c);
         if(!token.equals(p.getString("token","")))throw new IOException();
         HttpURLConnection con=(HttpURLConnection)new URL("https://mangoleads.vercel.app/api/calls/sync").openConnection();
@@ -100,7 +123,7 @@ public final class PhoneSync extends JobService {
             con.setRequestProperty("Content-Type","application/json");
             con.setRequestProperty("Authorization","Bearer "+token);
             try(OutputStream out=con.getOutputStream()){
-                out.write(new JSONObject().put("calls",calls).toString().getBytes("UTF-8"));
+                out.write(payload.toString().getBytes("UTF-8"));
             }
             int code=con.getResponseCode();
             if(!token.equals(p.getString("token","")))throw new IOException();
@@ -108,11 +131,11 @@ public final class PhoneSync extends JobService {
                 p.edit().remove("token").putString("message","Device link expired. Pair again.").apply();
                 throw new IOException();
             }
+            if(payload.has("inbox") && (code==409||code==400))return new JSONObject().put("problem","Local only · check linked call in CRM");
             if(code!=200)throw new IOException();
             try(BufferedReader input=new BufferedReader(new InputStreamReader(con.getInputStream(),"UTF-8"))){
-                if(!new JSONObject(input.readLine()).has("added"))throw new IOException();
+                return new JSONObject(input.readLine());
             }
-            p.edit().putLong("cursor",cursor).putBoolean("verified",true).apply();
         }finally{con.disconnect();}
     }
     final Map<Integer,Thread> tasks=new HashMap<>();
